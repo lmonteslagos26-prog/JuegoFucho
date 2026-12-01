@@ -49,8 +49,9 @@ func _al_tocar_jugar() -> void:
 		titulo = "¡Victoria!"
 	elif r.goles_tuyos < r.goles_rival:
 		titulo = "Derrota"
-	%Resultado.text = "%s  %s %d - %d %s\nPremio: $ %d" % [
-		titulo, Juego.nombre_club, r.goles_tuyos, r.goles_rival, r.rival, r.premio]
+	%Resultado.text = "%s  %s %d - %d %s\nPremio: %s" % [
+		titulo, Juego.nombre_club, r.goles_tuyos, r.goles_rival, r.rival,
+		Juego.formatear_dinero(r.premio)]
 	%Resultado.visible = true
 	_actualizar_datos()
 
