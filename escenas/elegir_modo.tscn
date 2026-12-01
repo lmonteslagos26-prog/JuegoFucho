@@ -1,0 +1,127 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/elegir_modo.gd" id="1_modo"]
+[ext_resource type="Script" path="res://scripts/cancha_fondo.gd" id="2_cancha"]
+
+[node name="ElegirModo" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_modo")
+
+[node name="Fondo" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.055, 0.231, 0.165, 1)
+
+[node name="Cancha" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_cancha")
+
+[node name="Margen" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 50
+theme_override_constants/margin_top = 120
+theme_override_constants/margin_right = 50
+theme_override_constants/margin_bottom = 80
+
+[node name="Columna" type="VBoxContainer" parent="Margen"]
+layout_mode = 2
+theme_override_constants/separation = 30
+
+[node name="Etiqueta" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoEtiqueta"
+text = "JUGAR"
+
+[node name="Titulo" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 56
+text = "¿Cómo quieres empezar?"
+autowrap_mode = 3
+
+[node name="TarjetaCrear" type="PanelContainer" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"Tarjeta"
+
+[node name="Columna" type="VBoxContainer" parent="Margen/Columna/TarjetaCrear"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Titulo" type="Label" parent="Margen/Columna/TarjetaCrear/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 38
+text = "Crear tu propio club"
+
+[node name="Texto" type="Label" parent="Margen/Columna/TarjetaCrear/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_font_sizes/font_size = 26
+text = "Le pones nombre y empiezas desde cero en la División 5."
+autowrap_mode = 3
+
+[node name="BotonCrear" type="Button" parent="Margen/Columna/TarjetaCrear/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"BotonPrincipal"
+text = "Crear club"
+
+[node name="TarjetaExistente" type="PanelContainer" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"Tarjeta"
+
+[node name="Columna" type="VBoxContainer" parent="Margen/Columna/TarjetaExistente"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Titulo" type="Label" parent="Margen/Columna/TarjetaExistente/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 38
+text = "Dirigir un club existente"
+
+[node name="Texto" type="Label" parent="Margen/Columna/TarjetaExistente/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_font_sizes/font_size = 26
+text = "Elige uno de los clubes de la liga, cada uno con su dinero y su dificultad."
+autowrap_mode = 3
+
+[node name="BotonExistente" type="Button" parent="Margen/Columna/TarjetaExistente/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"BotonPrincipal"
+text = "Elegir club"
+
+[node name="Espacio" type="Control" parent="Margen/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BotonVolver" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+text = "Volver"

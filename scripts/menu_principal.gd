@@ -10,7 +10,7 @@ extends Control
 
 
 func _ready() -> void:
-	%BotonNuevaCarrera.pressed.connect(_al_tocar_nueva_carrera)
+	%BotonJugar.pressed.connect(_al_tocar_jugar)
 	boton_continuar.pressed.connect(_al_tocar_continuar)
 	%BotonOpciones.pressed.connect(_al_tocar_opciones)
 	%BotonCerrarOpciones.pressed.connect(_al_cerrar_opciones)
@@ -20,8 +20,8 @@ func _ready() -> void:
 	ventana_opciones.visible = false
 
 
-func _al_tocar_nueva_carrera() -> void:
-	get_tree().change_scene_to_file("res://escenas/nueva_carrera.tscn")
+func _al_tocar_jugar() -> void:
+	get_tree().change_scene_to_file("res://escenas/elegir_modo.tscn")
 
 
 func _al_tocar_continuar() -> void:

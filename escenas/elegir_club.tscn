@@ -1,0 +1,81 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/elegir_club.gd" id="1_club"]
+
+[node name="ElegirClub" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_club")
+
+[node name="Fondo" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.059, 0.106, 0.176, 1)
+
+[node name="Margen" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 100
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 60
+
+[node name="Columna" type="VBoxContainer" parent="Margen"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Etiqueta" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoEtiqueta"
+text = "CLUB EXISTENTE"
+
+[node name="Titulo" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 52
+text = "Elige tu club"
+
+[node name="Explicacion" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+text = "Todos juegan en la División 5. Con menos dinero, más difícil es subir."
+autowrap_mode = 3
+
+[node name="Desplazar" type="ScrollContainer" parent="Margen/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ListaClubes" type="VBoxContainer" parent="Margen/Columna/Desplazar"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 18
+
+[node name="AvisoSobrescribir" type="Label" parent="Margen/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
+theme_override_font_sizes/font_size = 24
+text = "Ojo: ya tienes una carrera guardada. Si empiezas otra, se reemplaza."
+autowrap_mode = 3
+
+[node name="BotonVolver" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+text = "Volver"

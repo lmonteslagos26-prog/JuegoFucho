@@ -25,4 +25,4 @@ func _al_tocar_empezar() -> void:
 
 
 func _al_tocar_volver() -> void:
-	get_tree().change_scene_to_file("res://escenas/menu_principal.tscn")
+	get_tree().change_scene_to_file("res://escenas/elegir_modo.tscn")

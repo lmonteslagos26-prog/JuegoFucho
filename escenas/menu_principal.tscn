@@ -84,12 +84,12 @@ autowrap_mode = 3
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="BotonNuevaCarrera" type="Button" parent="Margen/Columna"]
+[node name="BotonJugar" type="Button" parent="Margen/Columna"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
 theme_type_variation = &"BotonPrincipal"
-text = "Nueva carrera"
+text = "Jugar"
 
 [node name="BotonContinuar" type="Button" parent="Margen/Columna"]
 unique_name_in_owner = true

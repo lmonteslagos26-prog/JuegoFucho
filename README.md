@@ -23,6 +23,6 @@ Empiezas con un club en la División 5 y lo subes hasta la División 1.
 | `scripts/` | El código (`.gd`) que dice qué hace cada botón. |
 | `tema/` | Los colores, bordes y tamaños de letra de todos los botones y textos. |
 
-Pantallas actuales: **menú principal**, **nueva carrera** (eliges el nombre del club) y el
+Pantallas actuales: **menú principal** (botón Jugar), **elegir modo** (crear tu club o dirigir uno existente), **crear club**, **elegir club existente** y el
 **hub del mánager** (próximo partido, objetivo y barra de secciones). El botón "Jugar partido"
 por ahora da un resultado al azar: es un marcador de posición hasta tener partidos de verdad.
