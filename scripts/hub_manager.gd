@@ -14,6 +14,8 @@ const TEXTOS_SECCIONES := {
 const DORADO := Color(0.961, 0.773, 0.259)
 const NOMBRES_POSICION := {"POR": "Portero", "DEF": "Defensa", "MED": "Medio", "DEL": "Delantero"}
 var _seccion_actual: String = "Inicio"
+## Qué muestra la sección Tabla: "Tabla", "Goleadores", "Asistencias" o "Mejores"
+var _vista_tabla: String = "Tabla"
 
 
 func _ready() -> void:
@@ -88,22 +90,171 @@ func _fila(textos: Array, anchos: Array, resaltar: bool = false, tam: int = 22) 
 
 
 func _mostrar_plantilla() -> void:
-	var club := Juego.club_actual()
-	if club.is_empty() or club.jugadores.is_empty():
+	var jugadores := Juego.plantilla_de(Juego.nombre_club)
+	if jugadores.is_empty():
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
-	%TextoSeccion.text = "Media del equipo: %d" % roundi(Juego.media_club(Juego.nombre_club))
-	var anchos := [70, 0, 80, 60, 70]
-	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "MEDIA", "G", "NOTA"], anchos, true, 20))
-	for j in club.jugadores:
-		var e := Juego.estadistica_jugador(j)
-		var nota: String = ("%.1f" % e.nota) if e.pj > 0 else "-"
-		%ListaSeccion.add_child(_fila([j[1], j[0], j[2], e.goles, nota], anchos, false, 24))
+	%TextoSeccion.text = "Media del 11 titular: %d  ·  Toca un jugador para ver su carta." % roundi(
+		Juego.media_club(Juego.nombre_club))
+	var titulares := Juego.titulares(Juego.nombre_club).map(func(x): return x.id + x.nombre)
+	var anchos := [70, 0, 50, 60, 60, 44, 44]
+	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "ED", "MED", "POT", "G", "A"], anchos, true, 20))
+	for grupo in ["POR", "DEF", "MED", "DEL"]:
+		for j in jugadores:
+			if j.pos != grupo:
+				continue
+			var e := Juego.estadistica_jugador(j)
+			var es_titular: bool = titulares.has(j.id + j.nombre)
+			var fila := _fila([j.puesto, j.nombre, j.edad, j.media, j.potencial, e.goles, e.asistencias],
+				anchos, false, 22)
+			if not es_titular:
+				fila.modulate = Color(1, 1, 1, 0.6)
+			var boton := Button.new()
+			boton.flat = true
+			boton.custom_minimum_size = Vector2(0, 52)
+			boton.pressed.connect(_mostrar_carta.bind(j))
+			fila.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			for hijo in fila.get_children():
+				hijo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			boton.add_child(fila)
+			%ListaSeccion.add_child(boton)
+	var nota := Label.new()
+	nota.text = "Los jugadores en gris son suplentes (el 11 titular es el mejor 4-3-3)."
+	nota.theme_type_variation = &"TextoSuave"
+	nota.add_theme_font_size_override("font_size", 20)
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	%ListaSeccion.add_child(nota)
+
+
+## Carta del jugador, estilo cromo: media, puesto, atributos y su temporada.
+func _mostrar_carta(j: Dictionary) -> void:
+	var fondo := ColorRect.new()
+	fondo.color = Color(0, 0, 0, 0.75)
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(fondo)
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fondo.add_child(centro)
+
+	var carta := PanelContainer.new()
+	carta.custom_minimum_size = Vector2(520, 0)
+	var estilo := StyleBoxFlat.new()
+	var color_carta := Color("#C9A227") if j.media >= 80 else (Color("#A8B0B8") if j.media >= 70 else Color("#A0673A"))
+	estilo.bg_color = color_carta.darkened(0.55)
+	estilo.border_color = color_carta
+	estilo.set_border_width_all(6)
+	estilo.set_corner_radius_all(28)
+	estilo.content_margin_left = 34
+	estilo.content_margin_right = 34
+	estilo.content_margin_top = 30
+	estilo.content_margin_bottom = 30
+	carta.add_theme_stylebox_override("panel", estilo)
+	centro.add_child(carta)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	carta.add_child(col)
+
+	var arriba := HBoxContainer.new()
+	arriba.add_theme_constant_override("separation", 20)
+	col.add_child(arriba)
+	var bloque := VBoxContainer.new()
+	arriba.add_child(bloque)
+	bloque.add_child(_etiqueta(str(j.media), 84, color_carta.lightened(0.3)))
+	bloque.add_child(_etiqueta(j.puesto, 34, Color.WHITE))
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(info)
+	var nombre := _etiqueta(j.nombre, 36, Color.WHITE)
+	nombre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(nombre)
+	info.add_child(_etiqueta(Juego.nombre_club, 24, DORADO))
+	info.add_child(_etiqueta("%d años  ·  Potencial %d" % [j.edad, j.potencial], 24, Color.WHITE))
+
+	var separador := ColorRect.new()
+	separador.color = color_carta
+	separador.custom_minimum_size = Vector2(0, 3)
+	col.add_child(separador)
+
+	var nombres: Array = Juego.NOMBRES_ATRIBUTOS_POR if j.pos == "POR" else Juego.NOMBRES_ATRIBUTOS
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	rejilla.add_theme_constant_override("h_separation", 60)
+	rejilla.add_theme_constant_override("v_separation", 8)
+	col.add_child(rejilla)
+	# Orden de carta: columna izquierda 0,1,2 y derecha 3,4,5
+	for i in [0, 3, 1, 4, 2, 5]:
+		if i >= j.atributos.size():
+			continue
+		var valor: int = j.atributos[i]
+		var fila := HBoxContainer.new()
+		fila.add_theme_constant_override("separation", 14)
+		var color_valor := Color("#2ECC71") if valor >= 80 else (Color("#F1C40F") if valor >= 65 else Color("#E67E22"))
+		fila.add_child(_etiqueta(str(valor), 40, color_valor))
+		fila.add_child(_etiqueta(nombres[i], 32, Color.WHITE))
+		rejilla.add_child(fila)
+
+	var e := Juego.estadistica_jugador(j)
+	var temporada := "Esta temporada: %d partidos, %d goles, %d asistencias" % [e.pj, e.goles, e.asistencias]
+	if e.pj > 0:
+		temporada += ", nota %.1f" % e.nota
+	var linea := _etiqueta(temporada, 22, Color(0.85, 0.85, 0.85))
+	linea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(linea)
+	var aviso := _etiqueta("Por ahora los atributos son informativos: el partido usa la media.", 18,
+		Color(0.7, 0.7, 0.7))
+	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(aviso)
+
+	var cerrar := Button.new()
+	cerrar.text = "Cerrar"
+	cerrar.custom_minimum_size = Vector2(0, 80)
+	cerrar.pressed.connect(fondo.queue_free)
+	col.add_child(cerrar)
+
+
+func _etiqueta(texto: String, tam: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = texto
+	l.add_theme_font_size_override("font_size", tam)
+	l.add_theme_color_override("font_color", color)
+	return l
 
 
 func _mostrar_tabla() -> void:
 	%TextoSeccion.text = "%s  ·  Jornada %d de %d" % [Juego.nombre_division(),
 		mini(Juego.jornada - 1, Juego.total_jornadas()), Juego.total_jornadas()]
+	var botones := HFlowContainer.new()
+	botones.add_theme_constant_override("h_separation", 8)
+	botones.add_theme_constant_override("v_separation", 8)
+	for vista in ["Tabla", "Goleadores", "Asistencias", "Mejores"]:
+		var b := Button.new()
+		b.text = vista
+		b.toggle_mode = true
+		b.button_pressed = vista == _vista_tabla
+		b.custom_minimum_size = Vector2(0, 60)
+		b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(_cambiar_vista_tabla.bind(vista))
+		botones.add_child(b)
+	%ListaSeccion.add_child(botones)
+	match _vista_tabla:
+		"Goleadores":
+			_mostrar_ranking("goles", "GOLES")
+		"Asistencias":
+			_mostrar_ranking("asistencias", "ASIST")
+		"Mejores":
+			_mostrar_mejores()
+		_:
+			_mostrar_posiciones()
+
+
+func _cambiar_vista_tabla(vista: String) -> void:
+	_vista_tabla = vista
+	_al_elegir_seccion("Tabla")
+
+
+func _mostrar_posiciones() -> void:
 	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
 	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
 	var pos := 1
@@ -113,6 +264,36 @@ func _mostrar_tabla() -> void:
 			[pos, f.nombre, f.pj, f.g, f.e, f.p, ("+%d" % dg) if dg > 0 else str(dg), f.pts],
 			anchos, f.nombre == Juego.nombre_club, 20))
 		pos += 1
+
+
+func _mostrar_ranking(campo: String, titulo: String) -> void:
+	var lista := Juego.ranking(campo, "", 20)
+	if lista.is_empty():
+		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
+		return
+	var anchos := [44, 0, 90, 80]
+	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "CLUB", titulo], anchos, true, 20))
+	var i := 1
+	for f in lista:
+		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
+		%ListaSeccion.add_child(_fila([i, f.nombre, club_corto, f[campo]], anchos,
+			f.club == Juego.nombre_club, 22))
+		i += 1
+
+
+func _mostrar_mejores() -> void:
+	var lista := Juego.mejores_jugadores(20, "")
+	if lista.is_empty():
+		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
+		return
+	var anchos := [44, 0, 70, 90, 80]
+	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "POS", "CLUB", "NOTA"], anchos, true, 20))
+	var i := 1
+	for f in lista:
+		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
+		%ListaSeccion.add_child(_fila([i, f.nombre, f.pos, club_corto, "%.2f" % f.nota], anchos,
+			f.club == Juego.nombre_club, 22))
+		i += 1
 
 
 func _al_tocar_jugar() -> void:

@@ -38,7 +38,7 @@ func _mostrar_liga(id_liga: String) -> void:
 	if liga.nivel == 5:
 		%Explicacion.text = "Clubes inventados de la División 5. Con menos dinero, más difícil es subir."
 	else:
-		%Explicacion.text = "%s de %s, temporada %s. Toca \"Plantilla\" para ver sus jugadores." % [
+		%Explicacion.text = "%s de %s, temporada %s. Toca \"Plantilla\" para ver sus 22 jugadores." % [
 			liga.nombre, liga.pais, liga.temporada]
 	for hijo in %ListaClubes.get_children():
 		hijo.queue_free()
@@ -85,8 +85,9 @@ func _crear_tarjeta(club: Dictionary, id_liga: String) -> Control:
 	var info := Label.new()
 	var texto_info := "Dinero: %s  ·  Dificultad: %s" % [
 		Juego.formatear_dinero(club.dinero), Juego.texto_dificultad(club.dificultad)]
-	if not club.jugadores.is_empty():
-		texto_info += "  ·  Media: %d" % _media_equipo(club)
+	var jugadores := Juego.plantilla(id_liga, club.nombre)
+	if not jugadores.is_empty():
+		texto_info += "  ·  Media: %d" % roundi(Juego.media_once(club.nombre, id_liga))
 	info.text = texto_info
 	info.add_theme_font_size_override("font_size", 21)
 	info.add_theme_color_override("font_color", DORADO)
@@ -98,8 +99,8 @@ func _crear_tarjeta(club: Dictionary, id_liga: String) -> Control:
 	columna.add_child(botones)
 
 	var lista_jugadores: Control = null
-	if not club.jugadores.is_empty():
-		lista_jugadores = _crear_lista_jugadores(club)
+	if not jugadores.is_empty():
+		lista_jugadores = _crear_lista_jugadores(jugadores)
 		lista_jugadores.visible = false
 		var ver := Button.new()
 		ver.text = "Plantilla"
@@ -121,36 +122,29 @@ func _crear_tarjeta(club: Dictionary, id_liga: String) -> Control:
 	return tarjeta
 
 
-func _crear_lista_jugadores(club: Dictionary) -> Control:
+func _crear_lista_jugadores(jugadores: Array) -> Control:
 	var lista := VBoxContainer.new()
 	lista.add_theme_constant_override("separation", 4)
-	for j in club.jugadores:
+	for j in jugadores:
 		var fila := HBoxContainer.new()
 		var pos := Label.new()
-		pos.text = j[1]
-		pos.tooltip_text = NOMBRES_POSICION.get(j[1], "")
+		pos.text = j.puesto
+		pos.tooltip_text = NOMBRES_POSICION.get(j.pos, "")
 		pos.custom_minimum_size = Vector2(70, 0)
 		pos.add_theme_font_size_override("font_size", 22)
 		pos.add_theme_color_override("font_color", DORADO)
 		fila.add_child(pos)
 		var nombre := Label.new()
-		nombre.text = j[0]
+		nombre.text = "%s (%d)" % [j.nombre, j.edad]
 		nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nombre.add_theme_font_size_override("font_size", 22)
 		fila.add_child(nombre)
 		var media := Label.new()
-		media.text = str(j[2])
+		media.text = str(j.media)
 		media.add_theme_font_size_override("font_size", 22)
 		fila.add_child(media)
 		lista.add_child(fila)
 	return lista
-
-
-func _media_equipo(club: Dictionary) -> int:
-	var total := 0
-	for j in club.jugadores:
-		total += int(j[2])
-	return roundi(float(total) / club.jugadores.size())
 
 
 func _al_elegir_club(club: Dictionary, id_liga: String) -> void:
