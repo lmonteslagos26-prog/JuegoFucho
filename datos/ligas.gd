@@ -10,6 +10,8 @@ extends RefCounted
 ##   "color" / "color2": colores del escudo genérico,
 ##   "dinero": presupuesto inicial, "dificultad": 1 fácil, 2 media, 3 difícil,
 ##   "jugadores": [nombre, posición, media]
+##
+## Cada liga puede tener "premio_victoria" (dinero por ganar un partido).
 ##       posición: POR (portero), DEF, MED, DEL. Media: de 1 a 99.
 
 const LIGAS := [
@@ -20,6 +22,7 @@ const LIGAS := [
 		"nivel": 1,
 		"temporada": "2026-27",
 		"disponible": true,
+		"premio_victoria": 2500000,
 		"clubes": [
 			{"nombre": "Arsenol", "corto": "ARS", "color": "#EF0107", "color2": "#FFFFFF",
 				"dinero": 180000000, "dificultad": 1,
