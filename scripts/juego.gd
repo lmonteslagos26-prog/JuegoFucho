@@ -109,6 +109,99 @@ func club_actual() -> Dictionary:
 	return buscar_club(nombre_club)
 
 
+# ---------------------------------------------------------------- Plantillas
+
+## Jugadores ya leídos: id_liga -> {nombre del club -> [jugadores]}
+var _plantillas: Dictionary = {}
+
+const NOMBRES_ATRIBUTOS := ["RIT", "TIR", "PAS", "REG", "DEF", "FIS"]
+const NOMBRES_ATRIBUTOS_POR := ["EST", "MAN", "SAQ", "REF", "VEL", "COL"]
+
+
+## Todos los jugadores de un club (22 en la Premier). Cada jugador es:
+## {id, nombre, pos, puesto, edad, media, potencial, atributos: [6 números]}
+func plantilla(id_liga: String, nombre: String) -> Array:
+	if not _plantillas.has(id_liga):
+		_plantillas[id_liga] = _leer_plantillas(liga(id_liga))
+	return _plantillas[id_liga].get(nombre, [])
+
+
+func plantilla_de(nombre: String) -> Array:
+	return plantilla(liga_id, nombre)
+
+
+func _leer_plantillas(datos_liga: Dictionary) -> Dictionary:
+	var por_club := {}
+	var ruta := str(datos_liga.get("archivo", ""))
+	if ruta != "":
+		var archivo := FileAccess.open(ruta, FileAccess.READ)
+		if archivo == null:
+			push_error("No se pudo leer " + ruta)
+			return por_club
+		var cabecera := archivo.get_csv_line()
+		while not archivo.eof_reached():
+			var fila := archivo.get_csv_line()
+			if fila.size() < cabecera.size():
+				continue
+			var j := {}
+			for i in cabecera.size():
+				j[cabecera[i]] = fila[i]
+			var club := str(j.club)
+			if not por_club.has(club):
+				por_club[club] = []
+			por_club[club].append({
+				"id": str(j.id), "nombre": str(j.nombre), "pos": str(j.posicion),
+				"puesto": str(j.puesto), "edad": int(j.edad), "media": int(j.media),
+				"potencial": int(j.potencial),
+				"atributos": [int(j.ritmo), int(j.tiro), int(j.pase), int(j.regate),
+					int(j.defensa), int(j.fisico)]})
+	else:
+		# Ligas sin archivo: jugadores escritos en ligas.gd como [nombre, pos, media]
+		for club in datos_liga.clubes:
+			var lista := []
+			for j in club.get("jugadores", []):
+				lista.append({"id": "", "nombre": j[0], "pos": j[1], "puesto": j[1],
+					"edad": 25, "media": j[2], "potencial": j[2], "atributos": []})
+			por_club[club.nombre] = lista
+	return por_club
+
+
+const FORMACION := {"POR": 1, "DEF": 4, "MED": 3, "DEL": 3}
+
+
+## El mejor 11 de un club (formación 4-3-3, por media). Es el que juega.
+func titulares(nombre: String, id_liga: String = "") -> Array:
+	var todos := plantilla(id_liga if id_liga != "" else liga_id, nombre).duplicate()
+	todos.sort_custom(func(a, b): return a.media > b.media)
+	var once := []
+	var resto := []
+	var cupos: Dictionary = FORMACION.duplicate()
+	for j in todos:
+		if cupos.get(j.pos, 0) > 0:
+			cupos[j.pos] -= 1
+			once.append(j)
+		else:
+			resto.append(j)
+	# Si faltan puestos, se completan con los mejores que sobran (no porteros)
+	for j in resto:
+		if once.size() >= 11:
+			break
+		if j.pos != "POR":
+			once.append(j)
+	return once
+
+
+## Media del mejor 11.
+func media_once(nombre: String, id_liga: String = "") -> float:
+	var once := titulares(nombre, id_liga)
+	if once.is_empty():
+		return 70.0
+	var total := 0.0
+	for j in once:
+		total += j.media
+	return total / once.size()
+
+
 func texto_dificultad(nivel: int) -> String:
 	return ["Fácil", "Media", "Difícil"][clampi(nivel, 1, 3) - 1]
 
@@ -275,14 +368,14 @@ func fuerza(nombre: String, pesos: Dictionary) -> float:
 
 
 func _fuerza_bruta(nombre: String, pesos: Dictionary) -> float:
-	var club := buscar_club(nombre)
-	if club.is_empty() or club.jugadores.is_empty():
+	var once := titulares(nombre)
+	if once.is_empty():
 		return 70.0
 	var total := 0.0
 	var suma_pesos := 0.0
-	for j in club.jugadores:
-		var w: float = pesos.get(j[1], 0.0)
-		total += w * j[2]
+	for j in once:
+		var w: float = pesos.get(j.pos, 0.0)
+		total += w * j.media
 		suma_pesos += w
 	return total / suma_pesos if suma_pesos > 0.0 else 70.0
 
@@ -312,15 +405,9 @@ func _poisson(esperado: float) -> int:
 	return k
 
 
-## Media de un club (promedio de sus jugadores). Sin jugadores: 70.
+## Media de un club (la de su mejor 11). Sin jugadores: 70.
 func media_club(nombre: String) -> float:
-	var club := buscar_club(nombre)
-	if club.is_empty() or club.jugadores.is_empty():
-		return 70.0
-	var total := 0.0
-	for j in club.jugadores:
-		total += j[2]
-	return total / club.jugadores.size()
+	return media_once(nombre)
 
 
 ## Los cracks pesan más: un 91 pesa casi el doble que un 80.
@@ -345,70 +432,67 @@ func _sortear(pesos: Array) -> int:
 
 ## Decide quién marcó cada gol y quién dio la asistencia.
 func _repartir_goles(nombre: String, goles: int) -> Array:
-	var club := buscar_club(nombre)
-	if club.is_empty() or club.jugadores.is_empty() or goles == 0:
+	var once := titulares(nombre)
+	if once.is_empty() or goles == 0:
 		return []
 	var jugadas := []
 	for g in goles:
 		var pesos_gol := []
-		for j in club.jugadores:
-			pesos_gol.append(PESO_GOL.get(j[1], 0.0) * _factor_calidad(j[2]))
+		for j in once:
+			pesos_gol.append(PESO_GOL.get(j.pos, 0.0) * _factor_calidad(j.media))
 		var i := _sortear(pesos_gol)
-		var goleador: Array = club.jugadores[i]
+		var goleador: Dictionary = once[i]
 		var ficha := _ficha(nombre, goleador)
 		ficha.goles += 1
 		var asistente := ""
 		if randf() < PROB_ASISTENCIA:
 			var pesos_asis := []
-			for k in club.jugadores.size():
-				var j: Array = club.jugadores[k]
-				pesos_asis.append(0.0 if k == i else PESO_ASISTENCIA.get(j[1], 0.0) * _factor_calidad(j[2]))
+			for k in once.size():
+				var j: Dictionary = once[k]
+				pesos_asis.append(0.0 if k == i else PESO_ASISTENCIA.get(j.pos, 0.0) * _factor_calidad(j.media))
 			var a := _sortear(pesos_asis)
 			if a >= 0:
-				var jugador_asis: Array = club.jugadores[a]
+				var jugador_asis: Dictionary = once[a]
 				var ficha_asis := _ficha(nombre, jugador_asis)
 				ficha_asis.asistencias += 1
-				asistente = jugador_asis[0]
-		jugadas.append({"goleador": goleador[0], "asistente": asistente})
+				asistente = jugador_asis.nombre
+		jugadas.append({"goleador": goleador.nombre, "asistente": asistente})
 	return jugadas
 
 
 ## Nota del partido (de 1 a 10) para cada jugador del club.
 func _poner_notas(nombre: String, gf: int, gc: int, jugadas: Array) -> void:
-	var club := buscar_club(nombre)
-	if club.is_empty():
-		return
-	for j in club.jugadores:
-		var nota: float = 6.0 + randfn(0.0, 0.45) + (j[2] - 78.0) * 0.04
+	for j in titulares(nombre):
+		var nota: float = 6.0 + randfn(0.0, 0.45) + (j.media - 78.0) * 0.04
 		for jugada in jugadas:
-			if jugada.goleador == j[0]:
+			if jugada.goleador == j.nombre:
 				nota += 1.0
-			if jugada.asistente == j[0]:
+			if jugada.asistente == j.nombre:
 				nota += 0.6
 		if gf > gc:
 			nota += 0.4
 		elif gf < gc:
 			nota -= 0.4
-		if gc == 0 and (j[1] == "POR" or j[1] == "DEF"):
+		if gc == 0 and (j.pos == "POR" or j.pos == "DEF"):
 			nota += 0.7
-		elif j[1] == "POR" or j[1] == "DEF":
+		elif j.pos == "POR" or j.pos == "DEF":
 			nota -= 0.15 * gc
 		var f := _ficha(nombre, j)
 		f.pj += 1
 		f.nota_total += clampf(nota, 3.0, 10.0)
 
 
-func _ficha(club: String, j: Array) -> Dictionary:
-	var clave := "%s|%s" % [club, j[0]]
+func _ficha(club: String, j: Dictionary) -> Dictionary:
+	var clave := "%s|%s" % [club, j.nombre]
 	if not estadisticas.has(clave):
-		estadisticas[clave] = {"club": club, "nombre": j[0], "pos": j[1],
+		estadisticas[clave] = {"club": club, "nombre": j.nombre, "pos": j.pos,
 			"goles": 0, "asistencias": 0, "pj": 0, "nota_total": 0.0}
 	return estadisticas[clave]
 
 
 ## Goles, asistencias y nota media de un jugador de tu club.
-func estadistica_jugador(j: Array) -> Dictionary:
-	var f: Dictionary = estadisticas.get("%s|%s" % [nombre_club, j[0]], {})
+func estadistica_jugador(j: Dictionary, club: String = "") -> Dictionary:
+	var f: Dictionary = estadisticas.get("%s|%s" % [club if club != "" else nombre_club, j.nombre], {})
 	var pj := int(f.get("pj", 0))
 	return {"goles": int(f.get("goles", 0)), "asistencias": int(f.get("asistencias", 0)), "pj": pj,
 		"nota": (float(f.get("nota_total", 0.0)) / pj) if pj > 0 else 0.0}

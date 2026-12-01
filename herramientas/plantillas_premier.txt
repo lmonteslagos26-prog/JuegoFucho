@@ -1,0 +1,485 @@
+# Fuente para generar datos/premier.csv (con herramientas/generar_pack.py).
+# Formato: nombre;puesto;edad;media;rasgos
+# puesto: POR LD DFC LI MCD MC MCO ED EI DC
+# rasgos (opcional): r=rápido t=tirador p=pasador g=regateador d=defensor f=físico
+# Medias estimadas por nosotros (no copiadas de ningún juego).
+
+== Arsenol
+D. Raye;POR;31;86;p
+K. Arrizabalago;POR;32;78;
+B. Whyte;LD;29;80;
+W. Salibo;DFC;25;88;rd
+Gabrial;DFC;28;87;fd
+J. Timbar;LD;25;84;
+R. Calafiore;LI;24;82;p
+C. Mozquera;DFC;22;77;
+M. Lewis-Skely;LI;20;76;g
+P. Hincapye;LI;24;80;r
+D. Rise;MCD;27;88;pf
+M. Zubimendy;MCD;27;86;p
+M. Odegard;MCO;28;86;pg
+M. Merinho;MC;30;81;f
+E. Eza;MCO;28;84;gt
+E. Nwanery;MCO;19;76;g
+B. Sako;ED;25;88;gp
+N. Madueque;ED;24;80;rg
+G. Martinelly;EI;25;82;r
+L. Trosard;EI;31;80;t
+V. Gyokares;DC;28;85;tf
+K. Havers;DC;27;82;
+
+== Aston Vella
+E. Martines;POR;34;85;
+M. Bizzot;POR;35;75;
+M. Kash;LD;29;79;
+A. Garsia;LD;23;74;r
+E. Konza;DFC;29;82;r
+P. Torrez;DFC;29;81;p
+T. Mins;DFC;33;77;f
+V. Lindelov;DFC;32;77;
+L. Digney;LI;33;79;p
+I. Maatzen;LI;24;78;r
+B. Kamarra;MCD;27;82;d
+A. Onanna;MCD;25;79;f
+L. Bogard;MCD;22;72;
+Y. Tielemens;MC;29;82;p
+J. McGuinn;MC;31;80;f
+R. Barkly;MC;32;76;
+M. Rodgers;MCO;24;84;g
+H. Eliott;MCO;23;78;g
+E. Buendya;EI;29;79;g
+J. Sanchoo;EI;26;77;g
+O. Watkens;DC;30;84;rt
+E. Guesand;DC;25;78;r
+
+== Bornemouth
+D. Petrovik;POR;27;80;
+W. Travers;POR;27;70;
+A. Smyth;LD;35;75;
+A. Jimenes;LD;21;77;r
+J. Araujo;LD;20;72;
+M. Senezi;DFC;29;79;p
+B. Diakete;DFC;20;76;f
+J. Hil;DFC;23;72;
+A. Truffer;LI;24;78;r
+T. Adems;MCD;27;77;d
+A. Scot;MC;23;79;p
+L. Cook;MC;29;75;
+H. Kristie;MC;25;75;
+M. Tavernyer;MCO;27;80;tp
+J. Kluyvert;MCO;27;80;g
+D. Brookes;ED;27;77;
+A. Adli;ED;26;76;g
+L. Unal;EI;28;74;
+B. Doak;ED;21;76;g
+Evanilsen;DC;27;80;f
+E. Unal;DC;29;74;t
+K. Kroupy;DC;20;75;r
+
+== Brentfort
+C. Kelleger;POR;28;80;
+H. Valdimarson;POR;24;72;
+K. Ajar;LD;28;77;
+M. Kayode;LD;22;75;r
+N. Colins;DFC;25;78;f
+S. van der Berg;DFC;24;77;
+E. Pinoc;DFC;23;74;
+K. Pindley;DFC;23;73;
+R. Henri;LI;29;76;p
+V. Janeld;MCD;28;77;
+Y. Yarmoliuk;MC;22;75;
+M. Jensan;MC;30;78;p
+J. Henderzen;MC;36;74;p
+M. Damsgard;MCO;26;79;pg
+F. Carvallo;MCO;24;75;
+K. Shade;EI;24;79;r
+K. Lewis-Poter;EI;25;76;r
+D. Ouattarra;ED;24;76;rg
+R. Nelsen;ED;26;73;
+I. Tiago;DC;25;81;tf
+G. Nunes;DC;23;72;
+J. Grenier;DC;23;70;
+
+== Brigthon
+B. Verbrugen;POR;24;80;
+J. Steel;POR;36;70;
+J. Veltmen;LD;34;76;
+F. Kadioglou;LI;27;79;g
+M. Wiefer;LD;26;76;
+L. Dunck;DFC;35;79;p
+J. van Heke;DFC;26;81;f
+O. Bocsey;DFC;20;72;
+D. Konyai;DFC;22;72;
+C. Balebo;MCD;22;82;fd
+Y. Ayari;MC;23;77;
+J. Hinchelwood;MC;23;75;
+P. Gros;MC;35;79;p
+M. Wieffer;MCD;27;75;
+D. Gomes;MC;20;74;g
+K. Mitomo;EI;29;81;g
+Y. Mintah;ED;23;80;r
+G. Ruter;DC;24;79;g
+D. Welbek;DC;35;78;
+S. Marsh;ED;24;72;
+S. Adinkra;EI;23;72;
+C. Kostuolas;DC;19;72;
+
+== Chelsy
+R. Sanches;POR;29;81;p
+F. Jorgenzen;POR;24;76;
+R. Jame;LD;26;85;pd
+M. Gusto;LD;23;80;r
+L. Colwil;DFC;23;82;p
+T. Chalobha;DFC;27;80;
+W. Fofanah;DFC;25;80;r
+J. Hato;LI;20;79;
+B. Badiashile;DFC;25;77;
+M. Cucurela;LI;28;83;
+M. Caizedo;MCD;25;87;d
+E. Fernandes;MC;25;85;p
+R. Lavio;MCD;22;79;
+A. Santus;MC;22;77;
+C. Palmar;MCO;24;87;tp
+Estevan;ED;19;82;g
+P. Neta;EI;26;82;r
+J. Gitens;EI;22;80;rg
+A. Garnache;EI;22;79;r
+J. Pedra;DC;25;83;g
+L. Delapp;DC;21;79;f
+M. Guiu;DC;20;72;
+
+== Covintry City
+O. Doven;POR;24;74;
+B. Wilsen;POR;33;69;
+M. van Ewyk;LD;26;75;
+J. Latibodière;LD;27;71;
+B. Tomas;DFC;27;73;
+L. Kitchin;DFC;26;73;
+J. Bidwel;DFC;28;71;
+J. DaSylva;LI;28;72;
+M. Grimez;MC;31;74;p
+V. Torb;MC;27;74;
+J. Eccless;MC;26;72;
+B. Sheef;MCD;30;71;
+J. Rudony;MCO;26;75;g
+T. Kessler-Hayden;MC;23;71;
+E. Mason-Clarc;EI;27;73;r
+B. Tomas-Asante;ED;28;73;
+K. Sakamotto;ED;29;72;
+H. Wrigth;DC;28;76;t
+E. Sims;DC;25;74;
+N. Obikva;DC;22;70;
+J. Allan;MC;20;69;
+M. Dobsen;MC;24;70;
+
+== Cristal Palace
+D. Henderzon;POR;29;81;
+W. Benitas;POR;23;71;
+D. Munos;LD;30;82;r
+M. Lacroa;DFC;26;81;r
+C. Richard;DFC;27;77;
+C. Riad;DFC;23;76;
+J. Canvot;DFC;20;74;
+T. Mitchel;LI;27;78;
+B. Sosa;LI;28;75;
+A. Warton;MC;22;81;p
+J. Lerna;MCD;32;77;d
+W. Hughs;MC;31;76;
+D. Kamade;MC;30;78;p
+Y. Pyno;MCO;24;79;g
+I. Sar;EI;28;80;r
+J. Devenny;MCO;22;71;
+B. Johnsen;ED;25;77;r
+E. Nketia;DC;27;76;t
+J. Matetta;DC;29;82;tf
+C. Strand Larsen;DC;26;77;f
+R. Esse;EI;21;71;
+J. Rodney;DFC;19;68;
+
+== Everten
+J. Pickfort;POR;32;82;p
+M. Travars;POR;27;72;
+J. O'Brian;LD;25;77;
+N. Patterzon;LD;24;74;
+J. Tarkowsky;DFC;33;79;d
+J. Branthwait;DFC;24;80;r
+M. Kean;DFC;30;76;
+V. Mykolenco;LI;27;76;
+A. Aznou;LI;20;71;
+I. Gueie;MCD;37;78;d
+J. Garnar;MC;25;78;p
+T. Iroegbunam;MC;23;74;
+M. Rohl;MC;23;74;
+K. Dewsbury-Hal;MCO;28;79;p
+C. Alcarás;MCO;23;75;
+I. Ndiay;EI;26;81;rg
+D. McNeel;ED;26;76;t
+T. Dibling;ED;20;75;g
+J. Grealich;EI;31;79;g
+T. Bary;DC;24;76;
+Betto;DC;28;77;f
+H. Armstrang;DC;19;69;
+
+== Fulhem
+B. Lenno;POR;34;80;
+S. Benda;POR;27;71;
+K. Tete;LD;31;76;
+T. Castagna;LD;31;77;
+J. Andersan;DFC;30;79;p
+C. Basey;DFC;26;77;f
+I. Diopp;DFC;29;75;
+A. Robinsen;LI;29;80;r
+R. Sessegnion;LI;26;74;
+S. Berje;MCD;28;79;f
+S. Lukik;MCD;31;77;
+H. Reed;MC;31;74;
+J. King;MC;21;73;
+A. Iwoby;MCO;30;79;g
+E. Smith Rowa;MCO;26;79;g
+S. Chukwuezé;ED;27;77;rg
+H. Wilsen;ED;29;77;t
+K. Kevin;EI;23;74;r
+A. Traoré;ED;30;75;rf
+R. Jimenes;DC;35;79;t
+R. Muniz;DC;25;75;f
+J. Stansfeld;DC;23;71;
+
+== Hul City
+I. Pandor;POR;26;72;
+C. Ruddy;POR;31;67;
+L. Coile;LD;30;70;
+C. Hughs;DFC;22;72;
+J. Egen;DFC;34;73;
+A. Jonez;DFC;29;69;
+S. McLaughlan;DFC;23;68;
+R. Gyles;LI;26;73;
+R. Slatter;MC;27;71;
+A. Hadziahmetovik;MCD;29;73;
+M. Crookes;MC;32;72;f
+J. Coyl;MCD;24;69;
+L. Hinds;MC;22;67;
+M. Belloumy;ED;24;73;g
+A. Kamarra;EI;23;72;r
+K. Josef;DC;25;72;
+O. McBurny;DC;30;73;f
+J. Gelhart;DC;24;72;
+C. Clair;MCO;21;68;
+D. Akintola;EI;23;68;
+M. Omur;MCO;22;69;
+L. Millar;DC;21;66;
+
+== Ipswitch Town
+A. Palmor;POR;30;73;
+C. Waltom;POR;31;71;
+D. Furlang;LD;30;72;
+B. Jonhson;LD;26;72;
+D. O'Shay;DFC;27;74;
+J. Greeves;DFC;26;74;
+C. Kipre;DFC;29;70;
+L. Daviz;LI;27;76;p
+A. Matuziwa;MCD;28;74;d
+J. Kajuste;MC;27;74;
+J. Taylar;MC;29;72;
+M. Luongu;MC;34;70;
+K. McAtir;MCO;25;72;
+S. Szmodicz;MCO;31;74;t
+J. Clarck;EI;26;75;rg
+C. Ogbene;ED;29;72;r
+W. Burnz;EI;31;70;
+G. Hirts;DC;28;73;
+C. Akpon;DC;31;73;t
+J. Philogen;EI;24;73;g
+I. Azonn;DC;24;70;
+O. Sadi;DC;21;69;
+
+== Leds United
+L. Perry;POR;22;75;
+K. Darlov;POR;26;72;
+J. Bogel;LD;25;74;
+J. Justen;LD;27;74;
+J. Rodom;DFC;28;76;
+P. Struik;DFC;27;77;d
+J. Bijol;DFC;27;76;f
+S. Bornauw;DFC;27;73;
+G. Gudmundson;LI;27;76;
+E. Ampadou;MCD;26;77;d
+A. Stack;MCD;28;77;p
+A. Tanakka;MC;27;76;p
+I. Gruev;MC;26;72;
+B. Aaronsen;MCO;26;76;
+S. Longstaf;MC;29;73;
+D. Jamez;ED;29;77;r
+W. Gnonto;EI;23;76;g
+J. Piroe;DC;27;75;t
+L. Nmetcha;DC;27;75;f
+D. Calvert-Lewim;DC;29;77;f
+N. Okafur;EI;26;74;r
+L. Ramazzani;EI;25;73;
+
+== Liverpul
+Alison;POR;34;88;
+G. Mamardashvili;POR;26;81;
+J. Frimpang;LD;26;83;r
+C. Bradly;LD;23;79;
+V. van Dyk;DFC;35;88;d
+I. Konatte;DFC;27;84;rf
+G. Leony;DFC;19;74;
+J. Gomes;DFC;29;78;
+M. Kerkes;LI;23;82;
+A. Robertsen;LI;32;80;p
+R. Gravenberg;MCD;24;86;
+W. Endo;MCD;33;75;
+A. Mac Alister;MC;27;86;p
+C. Jons;MC;25;80;
+D. Szoboszlay;MC;26;85;tp
+F. Wirts;MCO;23;87;gp
+M. Salahh;ED;34;86;t
+F. Chiesza;EI;29;77;g
+C. Gakpu;EI;27;83;t
+R. Ngumoha;EI;18;73;r
+H. Ekitiqué;DC;24;85;g
+A. Isac;DC;27;87;tg
+
+== Menchester City
+G. Donarumma;POR;27;88;
+J. Trafort;POR;24;78;
+M. Nunez;LD;28;81;
+R. Lewes;LD;22;78;
+R. Diaz;DFC;29;86;d
+J. Stons;DFC;32;80;p
+A. Khusanof;DFC;22;81;r
+N. Ake;DFC;31;78;
+J. Gvardiel;LI;24;85;
+N. O'Reily;LI;21;80;
+Rodry;MCD;30;89;pd
+T. Reinders;MC;28;84;
+M. Kovacic;MC;32;80;p
+B. Silvia;MCO;32;83;g
+P. Fodem;MCO;26;86;tp
+R. Cherqui;MCO;23;85;g
+J. Dokou;EI;24;84;rg
+A. Semenio;ED;26;83;rt
+S. Savinyo;ED;22;80;g
+O. Bobb;ED;23;76;
+E. Haland;DC;26;91;tf
+O. Marmoush;DC;27;81;t
+
+== Menchester United
+S. Lamens;POR;24;79;
+A. Bayindyr;POR;28;72;
+D. Dalott;LD;27;81;
+N. Mazroui;LD;29;76;
+M. de Light;DFC;27;82;d
+H. Maguyre;DFC;33;78;
+L. Yorro;DFC;21;79;r
+A. Heaven;DFC;20;74;
+L. Martines;DFC;28;80;p
+L. Shav;LI;31;79;
+P. Dorgo;LI;22;77;r
+K. Mainu;MC;21;80;g
+M. Ugartte;MCD;25;76;d
+C. Casemirro;MCD;34;78;
+B. Fernandez;MCO;32;86;tp
+A. Diallo;ED;24;80;rg
+M. Mount;MCO;27;77;
+B. Mbeuno;ED;27;85;t
+M. Kunha;MCO;27;84;g
+B. Sesco;DC;23;82;f
+J. Zirksee;DC;25;75;
+C. Lacey;EI;21;72;
+
+== Newcastel
+N. Pop;POR;34;82;
+A. Ramsdail;POR;28;78;
+K. Tripier;LD;36;77;p
+T. Livramente;LD;23;76;
+S. Botmen;DFC;26;82;
+F. Shar;DFC;34;80;
+M. Thiaw;DFC;25;79;
+D. Burm;DFC;34;79;f
+L. Hal;LI;22;80;
+L. Mileyi;MC;20;78;
+S. Tonalli;MCD;26;85;
+B. Guimaraez;MC;29;86;pg
+J. Wilok;MC;27;76;
+Joelintom;MC;30;81;f
+J. Ramsy;MCO;25;77;
+A. Gordan;EI;25;84;r
+H. Barns;EI;29;79;
+A. Elanga;ED;24;80;r
+J. Murfy;ED;31;76;
+N. Woltemad;DC;24;82;
+Y. Wissah;DC;30;81;t
+W. Osula;DC;23;74;r
+
+== Notingham Forest
+M. Sells;POR;34;81;
+J. Victer;POR;26;71;
+O. Aine;LD;30;78;
+N. Savone;LD;22;74;
+N. Milenkovik;DFC;29;82;f
+Murilo;DFC;24;83;
+J. McAtee;MCO;23;77;
+Z. Abbot;DFC;20;71;
+N. Wiliams;LI;25;79;
+E. Andersen;MC;24;82;p
+I. Sangary;MCD;28;77;d
+N. Domingues;MC;28;78;
+D. Bakwa;ED;24;76;r
+M. Gibbs-Whyte;MCO;26;83;pg
+C. Hudson-Odoy;EI;26;80;g
+D. Ndoie;ED;26;79;r
+J. Lingard;ED;23;72;
+C. Woods;DC;34;80;t
+T. Awoniyi;DC;29;74;f
+I. Jesús;DC;29;74;
+O. Hutchensen;EI;23;76;
+A. Kalimuendo;DC;24;76;
+
+== Sunderlund
+R. Roef;POR;24;78;
+A. Patterzon;POR;26;71;
+T. Hum;LD;24;76;
+L. Geerdsen;LD;21;71;
+N. Mukiel;DFC;29;77;
+D. Balard;DFC;27;77;f
+O. Alderette;DFC;23;76;
+L. O'Nien;DFC;31;72;
+R. Reinilda;LI;25;74;
+A. Cirkin;LI;24;71;
+G. Xhaca;MC;34;82;p
+N. Sadikki;MCD;22;77;
+E. Le Fé;MCO;26;79;g
+H. Diara;MC;20;74;
+C. Rigg;MC;19;72;
+D. Neil;MC;25;73;
+C. Talby;ED;24;77;g
+S. Adingre;EI;25;76;r
+B. Brobby;DC;24;74;f
+W. Isidore;DC;26;77;r
+E. Mundlé;EI;23;74;g
+M. Ballo;DC;23;70;
+
+== Tottenhem
+G. Vicaryo;POR;30;82;
+A. Kinsky;POR;23;74;
+P. Poro;LD;27;82;p
+D. Spenz;LD;26;74;
+C. Romeru;DFC;28;83;d
+M. van der Ven;DFC;25;83;r
+K. Dansó;DFC;28;79;
+R. Dragusin;DFC;24;77;
+D. Udogi;LI;24;79;
+J. Palhina;MCD;31;81;d
+R. Bentancurt;MC;29;80;
+Y. Bisouma;MCD;30;78;
+P. Sarr;MC;24;79;
+L. Bergval;MC;20;76;
+A. Grey;MC;20;74;
+X. Simmons;MCO;23;83;gp
+J. Madisson;MCO;29;80;p
+M. Kudos;ED;26;82;g
+W. Odobere;EI;22;77;r
+M. Tel;EI;21;77;r
+D. Solanque;DC;29;80;
+Richarlisom;DC;29;78;f
