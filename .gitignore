@@ -1,0 +1,7 @@
+# Carpeta interna que Godot crea al abrir el proyecto (se regenera sola)
+.godot/
+# Exportaciones (APK, etc.)
+export/
+*.apk
+*.aab
+build/

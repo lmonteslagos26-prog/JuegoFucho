@@ -1,0 +1,103 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/nueva_carrera.gd" id="1_nueva"]
+[ext_resource type="Texture2D" path="res://icon.svg" id="2_escudo"]
+
+[node name="NuevaCarrera" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_nueva")
+
+[node name="Fondo" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.059, 0.106, 0.176, 1)
+
+[node name="Margen" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 60
+theme_override_constants/margin_top = 120
+theme_override_constants/margin_right = 60
+theme_override_constants/margin_bottom = 80
+
+[node name="Columna" type="VBoxContainer" parent="Margen"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="Etiqueta" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoEtiqueta"
+text = "NUEVA CARRERA"
+
+[node name="Titulo" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 60
+text = "Funda tu club"
+
+[node name="Explicacion" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_font_sizes/font_size = 28
+text = "Empiezas en la División 5, la más baja. Gana partidos, mejora a tus jugadores y sube hasta la División 1."
+autowrap_mode = 3
+
+[node name="Escudo" type="TextureRect" parent="Margen/Columna"]
+custom_minimum_size = Vector2(180, 180)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("2_escudo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EtiquetaNombre" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+text = "Nombre del club"
+
+[node name="CampoNombre" type="LineEdit" parent="Margen/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Deportivo Fucho"
+placeholder_text = "Escribe un nombre"
+max_length = 24
+
+[node name="AvisoSobrescribir" type="Label" parent="Margen/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
+theme_override_font_sizes/font_size = 24
+text = "Ojo: ya tienes una carrera guardada. Si empiezas otra, se reemplaza."
+autowrap_mode = 3
+
+[node name="Espacio" type="Control" parent="Margen/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BotonEmpezar" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+theme_type_variation = &"BotonPrincipal"
+text = "¡Empezar!"
+
+[node name="BotonVolver" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+text = "Volver"
