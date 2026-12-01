@@ -1,0 +1,172 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/menu_principal.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/cancha_fondo.gd" id="2_cancha"]
+[ext_resource type="Texture2D" path="res://icon.svg" id="3_escudo"]
+
+[node name="MenuPrincipal" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Fondo" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.055, 0.231, 0.165, 1)
+
+[node name="Cancha" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_cancha")
+
+[node name="Margen" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 150
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 90
+
+[node name="Columna" type="VBoxContainer" parent="Margen"]
+layout_mode = 2
+theme_override_constants/separation = 26
+
+[node name="Escudo" type="TextureRect" parent="Margen/Columna"]
+custom_minimum_size = Vector2(220, 220)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("3_escudo")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Titulo" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_font_sizes/font_size = 120
+text = "FUCHO"
+horizontal_alignment = 1
+
+[node name="Subtitulo" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
+theme_override_font_sizes/font_size = 40
+text = "M Á N A G E R"
+horizontal_alignment = 1
+
+[node name="Lema" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_colors/font_color = Color(1, 1, 1, 0.65)
+text = "De la quinta división a la gloria"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Espacio" type="Control" parent="Margen/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BotonNuevaCarrera" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+theme_type_variation = &"BotonPrincipal"
+text = "Nueva carrera"
+
+[node name="BotonContinuar" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+text = "Continuar"
+
+[node name="BotonOpciones" type="Button" parent="Margen/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 110)
+layout_mode = 2
+text = "Opciones"
+
+[node name="Version" type="Label" parent="Margen/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoSuave"
+theme_override_colors/font_color = Color(1, 1, 1, 0.35)
+theme_override_font_sizes/font_size = 22
+text = "v0.1  ·  prototipo"
+horizontal_alignment = 1
+
+[node name="VentanaOpciones" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Oscurecer" type="ColorRect" parent="VentanaOpciones"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.6)
+
+[node name="Centro" type="CenterContainer" parent="VentanaOpciones"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="VentanaOpciones/Centro"]
+custom_minimum_size = Vector2(580, 0)
+layout_mode = 2
+theme_type_variation = &"PanelVentana"
+
+[node name="Columna" type="VBoxContainer" parent="VentanaOpciones/Centro/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Titulo" type="Label" parent="VentanaOpciones/Centro/Panel/Columna"]
+layout_mode = 2
+theme_type_variation = &"TextoTitulo"
+text = "Opciones"
+
+[node name="InterruptorMusica" type="CheckButton" parent="VentanaOpciones/Centro/Panel/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Música"
+
+[node name="InterruptorSonido" type="CheckButton" parent="VentanaOpciones/Centro/Panel/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+button_pressed = true
+text = "Efectos de sonido"
+
+[node name="BotonCerrarOpciones" type="Button" parent="VentanaOpciones/Centro/Panel/Columna"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 100)
+layout_mode = 2
+theme_type_variation = &"BotonPrincipal"
+text = "Listo"
