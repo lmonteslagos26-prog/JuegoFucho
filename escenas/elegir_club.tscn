@@ -49,10 +49,17 @@ theme_override_font_sizes/font_size = 52
 text = "Elige tu club"
 
 [node name="Explicacion" type="Label" parent="Margen/Columna"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
-text = "Todos juegan en la División 5. Con menos dinero, más difícil es subir."
+text = "Elige una liga y luego tu club."
 autowrap_mode = 3
+
+[node name="Ligas" type="HFlowContainer" parent="Margen/Columna"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
 
 [node name="Desplazar" type="ScrollContainer" parent="Margen/Columna"]
 layout_mode = 2

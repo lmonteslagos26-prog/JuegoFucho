@@ -6,34 +6,16 @@ extends Node
 const RUTA_PARTIDA := "user://partida.json"
 const RUTA_OPCIONES := "user://opciones.cfg"
 
-## La división más baja es la 5; la más alta, la 1.
-const DIVISION_INICIAL := 5
+## Todas las ligas, clubes y jugadores están en res://datos/ligas.gd
+const Ligas = preload("res://datos/ligas.gd")
 
-## Clubes que ya existen en la División 5 (todos inventados).
-## Puedes dirigir uno de ellos, y los demás son tus rivales.
-## dificultad: 1 = fácil, 2 = media, 3 = difícil
-const CLUBES_EXISTENTES := [
-	{"nombre": "Atlético Ribera", "color": Color("#E74C3C"), "dinero": 80000, "dificultad": 1,
-		"descripcion": "Club de pueblo con buena cantera y una hinchada fiel."},
-	{"nombre": "Unión Los Pinos", "color": Color("#27AE60"), "dinero": 65000, "dificultad": 1,
-		"descripcion": "Siempre pelea arriba, pero nunca logra subir."},
-	{"nombre": "Deportivo Bahía", "color": Color("#3498DB"), "dinero": 55000, "dificultad": 2,
-		"descripcion": "Equipo de puerto, ordenado y difícil de ganarle en casa."},
-	{"nombre": "Real Molinos", "color": Color("#9B59B6"), "dinero": 50000, "dificultad": 2,
-		"descripcion": "Un club histórico que cayó hasta la última división."},
-	{"nombre": "Sporting Cerro Alto", "color": Color("#F39C12"), "dinero": 40000, "dificultad": 2,
-		"descripcion": "Juega en la montaña: a los rivales les cuesta respirar."},
-	{"nombre": "Club Estrella Sur", "color": Color("#F1C40F"), "dinero": 30000, "dificultad": 3,
-		"descripcion": "Recién fundado, con pocos socios y muchas ganas."},
-	{"nombre": "Racing Valle Verde", "color": Color("#1ABC9C"), "dinero": 25000, "dificultad": 3,
-		"descripcion": "Casi en quiebra. Sacarlo adelante es todo un reto."},
-	{"nombre": "CD Puerto Viejo", "color": Color("#95A5A6"), "dinero": 20000, "dificultad": 3,
-		"descripcion": "El club más modesto de la liga. ¿Lo llevarás a la cima?"},
-]
+## Liga donde empieza quien crea su propio club (la más baja).
+const LIGA_INICIAL := "division5"
 
 # --- Datos de la carrera ---
 var nombre_club: String = ""
-var division: int = DIVISION_INICIAL
+var liga_id: String = LIGA_INICIAL
+var division: int = 5
 var temporada: int = 1
 var jornada: int = 1
 var dinero: int = 50000
@@ -53,9 +35,10 @@ func hay_partida_guardada() -> bool:
 	return FileAccess.file_exists(RUTA_PARTIDA)
 
 
-func nueva_carrera(nombre: String, dinero_inicial: int = 50000) -> void:
+func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String = LIGA_INICIAL) -> void:
 	nombre_club = nombre
-	division = DIVISION_INICIAL
+	liga_id = id_liga
+	division = int(liga(id_liga).get("nivel", 5))
 	temporada = 1
 	jornada = 1
 	dinero = dinero_inicial
@@ -64,10 +47,35 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000) -> void:
 	guardar_partida()
 
 
+## Todas las ligas (Premier, Championship, ...) en orden.
+func ligas() -> Array:
+	return Ligas.LIGAS
+
+
+## Busca una liga por su id. Si no existe, devuelve la inicial.
+func liga(id_liga: String) -> Dictionary:
+	for l in Ligas.LIGAS:
+		if l.id == id_liga:
+			return l
+	return Ligas.LIGAS.filter(func(l): return l.id == LIGA_INICIAL)[0]
+
+
+func liga_actual() -> Dictionary:
+	return liga(liga_id)
+
+
+## Tu club con sus jugadores (vacío si creaste tu propio club).
+func club_actual() -> Dictionary:
+	for club in liga_actual().clubes:
+		if club.nombre == nombre_club:
+			return club
+	return {}
+
+
 ## Lista de rivales: todos los clubes de la liga menos el tuyo.
 func rivales() -> Array:
 	var lista := []
-	for club in CLUBES_EXISTENTES:
+	for club in liga_actual().clubes:
 		if club.nombre != nombre_club:
 			lista.append(club.nombre)
 	return lista
@@ -110,7 +118,7 @@ func jugar_partido_rapido() -> Dictionary:
 
 
 func nombre_division() -> String:
-	return "División %d" % division
+	return str(liga_actual().nombre)
 
 
 func dinero_con_formato() -> String:
@@ -130,6 +138,7 @@ func formatear_dinero(cantidad: int) -> String:
 func guardar_partida() -> void:
 	var datos := {
 		"nombre_club": nombre_club,
+		"liga_id": liga_id,
 		"division": division,
 		"temporada": temporada,
 		"jornada": jornada,
@@ -149,7 +158,8 @@ func cargar_partida() -> bool:
 	if typeof(datos) != TYPE_DICTIONARY:
 		return false
 	nombre_club = str(datos.get("nombre_club", "Mi Club"))
-	division = int(datos.get("division", DIVISION_INICIAL))
+	liga_id = str(datos.get("liga_id", LIGA_INICIAL))
+	division = int(datos.get("division", 5))
 	temporada = int(datos.get("temporada", 1))
 	jornada = int(datos.get("jornada", 1))
 	dinero = int(datos.get("dinero", 50000))
