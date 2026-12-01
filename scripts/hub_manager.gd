@@ -28,16 +28,26 @@ func _ready() -> void:
 
 func _actualizar_datos() -> void:
 	%NombreClub.text = Juego.nombre_club
-	%InfoCarrera.text = "%s  ·  Temporada %d  ·  Jornada %d" % [
-		Juego.nombre_division(), Juego.temporada, Juego.jornada]
+	var jornada_mostrar := mini(Juego.jornada, Juego.total_jornadas())
+	%InfoCarrera.text = "%s  ·  Temporada %d  ·  Jornada %d/%d" % [
+		Juego.nombre_division(), Juego.temporada, jornada_mostrar, Juego.total_jornadas()]
 	%Dinero.text = Juego.dinero_con_formato()
-	%TuClub.text = Juego.nombre_club
-	%Rival.text = Juego.proximo_rival
-	%Puntos.text = "Llevas %d puntos esta temporada." % Juego.puntos
-	if Juego.division == 1:
-		%Texto.text = "Termina entre los 4 primeros para jugar en Europa."
+	if Juego.temporada_terminada():
+		%TuClub.text = "Temporada"
+		%Rival.text = "terminada"
+		%BotonJugar.text = "Ver resumen de la temporada"
+	elif Juego.proximo_rival == "":
+		%TuClub.text = Juego.nombre_club
+		%Rival.text = "Descanso"
+		%BotonJugar.text = "Pasar jornada"
 	else:
-		%Texto.text = "Termina entre los 3 primeros para subir a la División %d." % (Juego.division - 1)
+		var local := Juego.nombre_club if Juego.juegas_de_local else Juego.proximo_rival
+		var visita := Juego.proximo_rival if Juego.juegas_de_local else Juego.nombre_club
+		%TuClub.text = local
+		%Rival.text = visita
+		%BotonJugar.text = "Jugar partido"
+	%Puntos.text = "Vas %dº con %d puntos." % [Juego.posicion_actual(), Juego.puntos]
+	%Texto.text = Juego.texto_objetivo()
 
 
 func _al_elegir_seccion(nombre: String) -> void:
@@ -83,13 +93,17 @@ func _mostrar_plantilla() -> void:
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
 	%TextoSeccion.text = "Media del equipo: %d" % roundi(Juego.media_club(Juego.nombre_club))
-	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "MEDIA"], [80, 0, 100], true))
+	var anchos := [70, 0, 80, 60, 70]
+	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "MEDIA", "G", "NOTA"], anchos, true, 20))
 	for j in club.jugadores:
-		%ListaSeccion.add_child(_fila([j[1], j[0], j[2]], [80, 0, 100], false, 26))
+		var e := Juego.estadistica_jugador(j)
+		var nota: String = ("%.1f" % e.nota) if e.pj > 0 else "-"
+		%ListaSeccion.add_child(_fila([j[1], j[0], j[2], e.goles, nota], anchos, false, 24))
 
 
 func _mostrar_tabla() -> void:
-	%TextoSeccion.text = "%s  ·  Jornada %d" % [Juego.nombre_division(), Juego.jornada]
+	%TextoSeccion.text = "%s  ·  Jornada %d de %d" % [Juego.nombre_division(),
+		mini(Juego.jornada - 1, Juego.total_jornadas()), Juego.total_jornadas()]
 	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
 	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
 	var pos := 1
@@ -102,15 +116,27 @@ func _mostrar_tabla() -> void:
 
 
 func _al_tocar_jugar() -> void:
+	if Juego.temporada_terminada():
+		get_tree().change_scene_to_file("res://escenas/resumen_temporada.tscn")
+		return
 	var r := Juego.jugar_partido_rapido()
-	var titulo := "Empate"
-	if r.goles_tuyos > r.goles_rival:
-		titulo = "¡Victoria!"
-	elif r.goles_tuyos < r.goles_rival:
-		titulo = "Derrota"
-	%Resultado.text = "%s  %s %d - %d %s\nPremio: %s" % [
-		titulo, Juego.nombre_club, r.goles_tuyos, r.goles_rival, r.rival,
-		Juego.formatear_dinero(r.premio)]
+	if r.descanso:
+		%Resultado.text = "Jornada de descanso: tu club no jugó."
+	else:
+		var titulo := "Empate"
+		if r.goles_tuyos > r.goles_rival:
+			titulo = "¡Victoria!"
+		elif r.goles_tuyos < r.goles_rival:
+			titulo = "Derrota"
+		var marcador := "%s %d - %d %s" % [Juego.nombre_club, r.goles_tuyos, r.goles_rival, r.rival]
+		if not r.local:
+			marcador = "%s %d - %d %s" % [r.rival, r.goles_rival, r.goles_tuyos, Juego.nombre_club]
+		var texto := "%s  %s\nPremio: %s" % [titulo, marcador, Juego.formatear_dinero(r.premio)]
+		if not r.goleadores.is_empty():
+			texto += "\nGoles: " + ", ".join(r.goleadores)
+		%Resultado.text = texto
+	if r.fin_temporada:
+		%Resultado.text += "\n¡Se terminó la temporada!"
 	%Resultado.visible = true
 	_actualizar_datos()
 
