@@ -14,6 +14,8 @@ const TEXTOS_SECCIONES := {
 const DORADO := Color(0.961, 0.773, 0.259)
 const NOMBRES_POSICION := {"POR": "Portero", "DEF": "Defensa", "MED": "Medio", "DEL": "Delantero"}
 var _seccion_actual: String = "Inicio"
+## Qué muestra la sección Tabla: "Tabla", "Goleadores", "Asistencias" o "Mejores"
+var _vista_tabla: String = "Tabla"
 
 
 func _ready() -> void:
@@ -93,17 +95,47 @@ func _mostrar_plantilla() -> void:
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
 	%TextoSeccion.text = "Media del equipo: %d" % roundi(Juego.media_club(Juego.nombre_club))
-	var anchos := [70, 0, 80, 60, 70]
-	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "MEDIA", "G", "NOTA"], anchos, true, 20))
+	var anchos := [70, 0, 80, 50, 50, 70]
+	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "MEDIA", "G", "A", "NOTA"], anchos, true, 20))
 	for j in club.jugadores:
 		var e := Juego.estadistica_jugador(j)
 		var nota: String = ("%.1f" % e.nota) if e.pj > 0 else "-"
-		%ListaSeccion.add_child(_fila([j[1], j[0], j[2], e.goles, nota], anchos, false, 24))
+		%ListaSeccion.add_child(_fila([j[1], j[0], j[2], e.goles, e.asistencias, nota], anchos, false, 24))
 
 
 func _mostrar_tabla() -> void:
 	%TextoSeccion.text = "%s  ·  Jornada %d de %d" % [Juego.nombre_division(),
 		mini(Juego.jornada - 1, Juego.total_jornadas()), Juego.total_jornadas()]
+	var botones := HFlowContainer.new()
+	botones.add_theme_constant_override("h_separation", 8)
+	botones.add_theme_constant_override("v_separation", 8)
+	for vista in ["Tabla", "Goleadores", "Asistencias", "Mejores"]:
+		var b := Button.new()
+		b.text = vista
+		b.toggle_mode = true
+		b.button_pressed = vista == _vista_tabla
+		b.custom_minimum_size = Vector2(0, 60)
+		b.add_theme_font_size_override("font_size", 22)
+		b.pressed.connect(_cambiar_vista_tabla.bind(vista))
+		botones.add_child(b)
+	%ListaSeccion.add_child(botones)
+	match _vista_tabla:
+		"Goleadores":
+			_mostrar_ranking("goles", "GOLES")
+		"Asistencias":
+			_mostrar_ranking("asistencias", "ASIST")
+		"Mejores":
+			_mostrar_mejores()
+		_:
+			_mostrar_posiciones()
+
+
+func _cambiar_vista_tabla(vista: String) -> void:
+	_vista_tabla = vista
+	_al_elegir_seccion("Tabla")
+
+
+func _mostrar_posiciones() -> void:
 	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
 	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
 	var pos := 1
@@ -113,6 +145,36 @@ func _mostrar_tabla() -> void:
 			[pos, f.nombre, f.pj, f.g, f.e, f.p, ("+%d" % dg) if dg > 0 else str(dg), f.pts],
 			anchos, f.nombre == Juego.nombre_club, 20))
 		pos += 1
+
+
+func _mostrar_ranking(campo: String, titulo: String) -> void:
+	var lista := Juego.ranking(campo, "", 20)
+	if lista.is_empty():
+		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
+		return
+	var anchos := [44, 0, 90, 80]
+	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "CLUB", titulo], anchos, true, 20))
+	var i := 1
+	for f in lista:
+		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
+		%ListaSeccion.add_child(_fila([i, f.nombre, club_corto, f[campo]], anchos,
+			f.club == Juego.nombre_club, 22))
+		i += 1
+
+
+func _mostrar_mejores() -> void:
+	var lista := Juego.mejores_jugadores(20, "")
+	if lista.is_empty():
+		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
+		return
+	var anchos := [44, 0, 70, 90, 80]
+	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "POS", "CLUB", "NOTA"], anchos, true, 20))
+	var i := 1
+	for f in lista:
+		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
+		%ListaSeccion.add_child(_fila([i, f.nombre, f.pos, club_corto, "%.2f" % f.nota], anchos,
+			f.club == Juego.nombre_club, 22))
+		i += 1
 
 
 func _al_tocar_jugar() -> void:

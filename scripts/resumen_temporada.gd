@@ -62,7 +62,7 @@ func _armar(r: Dictionary) -> void:
 	if not r.goleadores_club.is_empty():
 		tarjeta = _tarjeta(c, "GOLEADORES DE TU CLUB")
 		for j in r.goleadores_club:
-			_texto(tarjeta, "%s  ·  %d goles" % [j.nombre, int(j.goles)], 24)
+			_texto(tarjeta, "%s  ·  %d goles, %d asistencias" % [j.nombre, int(j.goles), int(j.get("asistencias", 0))], 24)
 
 	# Goleadores de la liga
 	if not r.goleadores_liga.is_empty():
@@ -72,6 +72,22 @@ func _armar(r: Dictionary) -> void:
 			var es_tuyo: bool = j.club == Juego.nombre_club
 			_texto(tarjeta, "%d. %s (%s)  ·  %d" % [i, j.nombre, j.club, int(j.goles)], 22,
 				DORADO if es_tuyo else Color.WHITE)
+			i += 1
+
+	# Asistencias y mejores de la liga
+	if not r.get("asistentes_liga", []).is_empty():
+		tarjeta = _tarjeta(c, "MÁXIMOS ASISTENTES DE LA LIGA")
+		var i := 1
+		for j in r.asistentes_liga:
+			_texto(tarjeta, "%d. %s (%s)  ·  %d" % [i, j.nombre, j.club, int(j.asistencias)], 22,
+				DORADO if j.club == Juego.nombre_club else Color.WHITE)
+			i += 1
+	if not r.get("mejores_liga", []).is_empty():
+		tarjeta = _tarjeta(c, "MEJORES JUGADORES DE LA LIGA (NOTA)")
+		var i := 1
+		for j in r.mejores_liga:
+			_texto(tarjeta, "%d. %s (%s, %s)  ·  %.2f" % [i, j.nombre, j.pos, j.club, float(j.nota)], 22,
+				DORADO if j.club == Juego.nombre_club else Color.WHITE)
 			i += 1
 
 	# Palmarés de toda la carrera

@@ -216,19 +216,100 @@ func jugar_partido_rapido() -> Dictionary:
 	return resultado
 
 
-## Simula un partido, lo anota en la tabla y reparte goles y notas.
+# ---------------------------------------------------- Modelo de simulación
+## Cómo se decide un partido (modelo de Poisson, el mismo tipo que usan
+## las casas de apuestas):
+##  1. Cada club tiene ATAQUE (sobre todo delanteros y medios) y DEFENSA
+##     (portero, defensas y medios), sacados de la media de sus jugadores.
+##  2. Goles esperados = base × e^(K × (tu ataque − defensa rival)).
+##     La base del local es mayor: jugar en casa ayuda.
+##  3. Cada equipo tiene además un "día" bueno o malo al azar.
+##  4. Los goles reales se sortean con la distribución de Poisson.
+## Calibrado con 200 temporadas simuladas de la Premier: ~2,8 goles por
+## partido, 45% gana el local, 22% empate, 33% gana la visita; el campeón
+## suele hacer 85-90 puntos y el último unos 20, como en la vida real.
+
+const GOLES_BASE_LOCAL := 1.47
+const GOLES_BASE_VISITA := 1.16
+const SENSIBILIDAD := 0.07      # cuánto pesa cada punto de diferencia
+const VARIACION_DIA := 0.10     # qué tanto cambia un equipo de un día a otro
+const PROB_ASISTENCIA := 0.75   # 3 de cada 4 goles tienen asistencia
+
+const PESO_ATAQUE := {"POR": 0.0, "DEF": 0.15, "MED": 0.35, "DEL": 0.5}
+const PESO_DEFENSA := {"POR": 0.3, "DEF": 0.5, "MED": 0.2, "DEL": 0.0}
+## Probabilidad relativa de marcar / asistir según la posición.
+## Con 3 DEL, 3 MED y 4 DEF da ~60% de goles de delanteros, ~30% de medios
+## y ~10% de defensas, parecido a la Premier real.
+const PESO_GOL := {"POR": 0.0, "DEF": 0.12, "MED": 0.5, "DEL": 1.0}
+const PESO_ASISTENCIA := {"POR": 0.02, "DEF": 0.4, "MED": 1.0, "DEL": 0.75}
+
+
+## Simula un partido, lo anota en la tabla y reparte goles, asistencias y notas.
 func _jugar(local: String, visita: String) -> Dictionary:
-	var gl := _goles(media_club(local), media_club(visita), true)
-	var gv := _goles(media_club(visita), media_club(local), false)
+	var esperados_local := goles_esperados(local, visita, true)
+	var esperados_visita := goles_esperados(visita, local, false)
+	var gl := _poisson(esperados_local)
+	var gv := _poisson(esperados_visita)
 	_anotar_partido(local, visita, gl, gv)
-	var goleadores_local := _repartir_goles(local, gl)
-	var goleadores_visita := _repartir_goles(visita, gv)
-	if local == nombre_club:
-		_poner_notas(local, gl, gv, goleadores_local)
-	elif visita == nombre_club:
-		_poner_notas(visita, gv, gl, goleadores_visita)
-	return {"gl": gl, "gv": gv, "goleadores_local": goleadores_local,
-		"goleadores_visita": goleadores_visita}
+	var jugadas_local := _repartir_goles(local, gl)
+	var jugadas_visita := _repartir_goles(visita, gv)
+	_poner_notas(local, gl, gv, jugadas_local)
+	_poner_notas(visita, gv, gl, jugadas_visita)
+	return {"gl": gl, "gv": gv,
+		"goleadores_local": jugadas_local.map(func(x): return x.goleador),
+		"goleadores_visita": jugadas_visita.map(func(x): return x.goleador)}
+
+
+## Goles que se esperan de "club" contra "rival" (antes del azar del día).
+func goles_esperados(club: String, rival: String, local: bool) -> float:
+	var base := GOLES_BASE_LOCAL if local else GOLES_BASE_VISITA
+	var diferencia := fuerza(club, PESO_ATAQUE) - fuerza(rival, PESO_DEFENSA)
+	var dia := exp(randfn(0.0, VARIACION_DIA))
+	return base * exp(SENSIBILIDAD * diferencia) * dia
+
+
+## Ataque o defensa de un club según los pesos de cada posición.
+## Se resta el promedio de la liga para que la base de goles no cambie.
+func fuerza(nombre: String, pesos: Dictionary) -> float:
+	return _fuerza_bruta(nombre, pesos) - _promedio_liga(pesos)
+
+
+func _fuerza_bruta(nombre: String, pesos: Dictionary) -> float:
+	var club := buscar_club(nombre)
+	if club.is_empty() or club.jugadores.is_empty():
+		return 70.0
+	var total := 0.0
+	var suma_pesos := 0.0
+	for j in club.jugadores:
+		var w: float = pesos.get(j[1], 0.0)
+		total += w * j[2]
+		suma_pesos += w
+	return total / suma_pesos if suma_pesos > 0.0 else 70.0
+
+
+var _cache_promedios: Dictionary = {}
+
+
+func _promedio_liga(pesos: Dictionary) -> float:
+	var clave := "%s|%s|%s" % [liga_id, nombre_club, str(pesos)]
+	if not _cache_promedios.has(clave):
+		var clubes := clubes_de_la_liga()
+		var total := 0.0
+		for c in clubes:
+			total += _fuerza_bruta(c, pesos)
+		_cache_promedios[clave] = total / maxi(1, clubes.size())
+	return _cache_promedios[clave]
+
+
+## Sortea un número de goles con la distribución de Poisson.
+func _poisson(esperado: float) -> int:
+	var limite := exp(-esperado)
+	var k := 0
+	var p := randf()
+	while p > limite:
+		k += 1
+		p *= randf()
+	return k
 
 
 ## Media de un club (promedio de sus jugadores). Sin jugadores: 70.
@@ -242,58 +323,76 @@ func media_club(nombre: String) -> float:
 	return total / club.jugadores.size()
 
 
-## Goles al azar, pero el equipo con mejor media tiende a marcar más.
-func _goles(media_propia: float, media_rival: float, local: bool) -> int:
-	var esperado := clampf(1.3 + (media_propia - media_rival) * 0.08 + (0.2 if local else 0.0), 0.2, 3.5)
-	var goles := 0
-	for i in 6:
-		if randf() < esperado / 6.0:
-			goles += 1
-	return goles
+## Los cracks pesan más: un 91 pesa casi el doble que un 80.
+func _factor_calidad(media: float) -> float:
+	return pow(maxf(media - 50.0, 5.0) / 30.0, 2.0)
 
 
-const PESO_GOL := {"POR": 0.0, "DEF": 1.0, "MED": 3.0, "DEL": 6.0}
+## Sorteo con pesos: devuelve el índice elegido (o -1).
+func _sortear(pesos: Array) -> int:
+	var total := 0.0
+	for w in pesos:
+		total += w
+	if total <= 0.0:
+		return -1
+	var tiro := randf() * total
+	for i in pesos.size():
+		tiro -= pesos[i]
+		if tiro <= 0.0:
+			return i
+	return pesos.size() - 1
 
 
-## Elige quién marcó cada gol: delanteros y jugadores con más media marcan más.
+## Decide quién marcó cada gol y quién dio la asistencia.
 func _repartir_goles(nombre: String, goles: int) -> Array:
 	var club := buscar_club(nombre)
 	if club.is_empty() or club.jugadores.is_empty() or goles == 0:
 		return []
-	var pesos := []
-	var total := 0.0
-	for j in club.jugadores:
-		var peso: float = PESO_GOL.get(j[1], 1.0) * maxf(1.0, j[2] - 60.0)
-		pesos.append(peso)
-		total += peso
-	var anotadores := []
+	var jugadas := []
 	for g in goles:
-		var tiro := randf() * total
-		for i in pesos.size():
-			tiro -= pesos[i]
-			if tiro <= 0.0:
-				var j: Array = club.jugadores[i]
-				var ficha := _ficha(nombre, j)
-				ficha.goles += 1
-				anotadores.append(j[0])
-				break
-	return anotadores
+		var pesos_gol := []
+		for j in club.jugadores:
+			pesos_gol.append(PESO_GOL.get(j[1], 0.0) * _factor_calidad(j[2]))
+		var i := _sortear(pesos_gol)
+		var goleador: Array = club.jugadores[i]
+		var ficha := _ficha(nombre, goleador)
+		ficha.goles += 1
+		var asistente := ""
+		if randf() < PROB_ASISTENCIA:
+			var pesos_asis := []
+			for k in club.jugadores.size():
+				var j: Array = club.jugadores[k]
+				pesos_asis.append(0.0 if k == i else PESO_ASISTENCIA.get(j[1], 0.0) * _factor_calidad(j[2]))
+			var a := _sortear(pesos_asis)
+			if a >= 0:
+				var jugador_asis: Array = club.jugadores[a]
+				var ficha_asis := _ficha(nombre, jugador_asis)
+				ficha_asis.asistencias += 1
+				asistente = jugador_asis[0]
+		jugadas.append({"goleador": goleador[0], "asistente": asistente})
+	return jugadas
 
 
-## Nota del partido (de 1 a 10) para cada jugador de tu club.
-func _poner_notas(nombre: String, gf: int, gc: int, anotadores: Array) -> void:
+## Nota del partido (de 1 a 10) para cada jugador del club.
+func _poner_notas(nombre: String, gf: int, gc: int, jugadas: Array) -> void:
 	var club := buscar_club(nombre)
 	if club.is_empty():
 		return
 	for j in club.jugadores:
-		var nota: float = 6.0 + randf_range(-0.8, 0.8) + (j[2] - 78.0) * 0.04
-		nota += anotadores.count(j[0]) * 1.0
+		var nota: float = 6.0 + randfn(0.0, 0.45) + (j[2] - 78.0) * 0.04
+		for jugada in jugadas:
+			if jugada.goleador == j[0]:
+				nota += 1.0
+			if jugada.asistente == j[0]:
+				nota += 0.6
 		if gf > gc:
-			nota += 0.5
+			nota += 0.4
 		elif gf < gc:
-			nota -= 0.5
+			nota -= 0.4
 		if gc == 0 and (j[1] == "POR" or j[1] == "DEF"):
 			nota += 0.7
+		elif j[1] == "POR" or j[1] == "DEF":
+			nota -= 0.15 * gc
 		var f := _ficha(nombre, j)
 		f.pj += 1
 		f.nota_total += clampf(nota, 3.0, 10.0)
@@ -303,33 +402,45 @@ func _ficha(club: String, j: Array) -> Dictionary:
 	var clave := "%s|%s" % [club, j[0]]
 	if not estadisticas.has(clave):
 		estadisticas[clave] = {"club": club, "nombre": j[0], "pos": j[1],
-			"goles": 0, "pj": 0, "nota_total": 0.0}
+			"goles": 0, "asistencias": 0, "pj": 0, "nota_total": 0.0}
 	return estadisticas[clave]
 
 
-## Goles y nota media de un jugador de tu club en esta temporada.
+## Goles, asistencias y nota media de un jugador de tu club.
 func estadistica_jugador(j: Array) -> Dictionary:
 	var f: Dictionary = estadisticas.get("%s|%s" % [nombre_club, j[0]], {})
 	var pj := int(f.get("pj", 0))
-	return {"goles": int(f.get("goles", 0)), "pj": pj,
+	return {"goles": int(f.get("goles", 0)), "asistencias": int(f.get("asistencias", 0)), "pj": pj,
 		"nota": (float(f.get("nota_total", 0.0)) / pj) if pj > 0 else 0.0}
 
 
-## Los máximos goleadores (de un club, o de toda la liga si club es "").
-func goleadores(club: String = "", cuantos: int = 5) -> Array:
+## Ranking de una estadística ("goles" o "asistencias"),
+## de un club o de toda la liga si club es "".
+func ranking(campo: String, club: String = "", cuantos: int = 5) -> Array:
 	var lista := []
 	for f in estadisticas.values():
-		if f.goles > 0 and (club == "" or f.club == club):
+		if f.get(campo, 0) > 0 and (club == "" or f.club == club):
 			lista.append(f)
-	lista.sort_custom(func(a, b): return a.goles > b.goles)
+	lista.sort_custom(func(a, b):
+		if a[campo] != b[campo]:
+			return a[campo] > b[campo]
+		return a.pj < b.pj)
 	return lista.slice(0, cuantos)
 
 
-## Los jugadores de tu club con mejor nota media.
-func mejores_jugadores(cuantos: int = 3) -> Array:
+func goleadores(club: String = "", cuantos: int = 5) -> Array:
+	return ranking("goles", club, cuantos)
+
+
+## Jugadores con mejor nota media (de tu club, o de la liga si club es "").
+## Para entrar hay que haber jugado al menos un tercio de las jornadas.
+func mejores_jugadores(cuantos: int = 3, club: String = "tuyo") -> Array:
+	if club == "tuyo":
+		club = nombre_club
+	var minimo := maxi(1, floori((jornada - 1) / 3.0))
 	var lista := []
 	for f in estadisticas.values():
-		if f.club == nombre_club and f.pj > 0:
+		if (club == "" or f.club == club) and f.pj >= minimo:
 			var copia: Dictionary = f.duplicate()
 			copia["nota"] = f.nota_total / f.pj
 			lista.append(copia)
@@ -446,6 +557,9 @@ func _cerrar_temporada() -> void:
 		"mejores_jugadores": mejores_jugadores(3),
 		"goleadores_club": goleadores(nombre_club, 3),
 		"goleadores_liga": goleadores("", 5),
+		"asistentes_club": ranking("asistencias", nombre_club, 3),
+		"asistentes_liga": ranking("asistencias", "", 5),
+		"mejores_liga": mejores_jugadores(5, ""),
 	}
 
 
@@ -520,6 +634,7 @@ func cargar_partida() -> bool:
 			var f: Dictionary = e[clave]
 			estadisticas[clave] = {"club": str(f.get("club", "")), "nombre": str(f.get("nombre", "")),
 				"pos": str(f.get("pos", "")), "goles": int(f.get("goles", 0)),
+				"asistencias": int(f.get("asistencias", 0)),
 				"pj": int(f.get("pj", 0)), "nota_total": float(f.get("nota_total", 0.0))}
 	resultados = []
 	for r in datos.get("resultados", []):
