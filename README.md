@@ -58,3 +58,21 @@ Sección **Plantilla** del hub: arriba una cancha con tu 11.
 - **La IA** elige la formación que mejor le queda a su plantilla, rota a los cansados y decide
   esfuerzo y estilo según el rival.
 - Números para afinar: `datos/tacticas.gd`. Prueba: `herramientas/probar_tacticas.gd`.
+
+## Entrenamiento e instalaciones
+
+Sección **Entrenar** del hub.
+
+- **Instalaciones de entrenamiento** de nivel 1 a 50, con botón para mejorarlas (se paga con el
+  presupuesto). Cada nivel cuesta ~16% más que el anterior: 1→2 cuesta 50 mil, 35→36 unos 7,6 M
+  y 49→50 unos 60 M.
+- Son **un factor más** del crecimiento, junto con la edad, los minutos y el rendimiento: los que
+  juegan crecen más rápido, los que no juegan dependen más del entrenamiento, los veteranos
+  bajan más lento y la cantera sale con algo más de potencial. Cuenta el nivel promedio de la
+  temporada (mejorar en la última jornada no vale como haberlo tenido todo el año).
+- **Cada club empieza con un nivel realista** (Menchester City 47, Arsenol 45, Hul City 22, clubes
+  de League One ~11-14, División 5 ~2) y **la IA invierte** al final de cada temporada según su
+  presupuesto y su fama.
+- **Lista de jugadores** con bandera del país, puesto, edad, media y potencial.
+- Números para afinar: `datos/instalaciones.gd`. Países y banderas: `datos/paises.gd`.
+  Prueba: `herramientas/probar_instalaciones.gd`.
