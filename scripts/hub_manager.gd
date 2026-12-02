@@ -202,7 +202,7 @@ func _mostrar_carta(j: Dictionary) -> void:
 	var linea := _etiqueta(temporada, 22, Color(0.85, 0.85, 0.85))
 	linea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(linea)
-	var aviso := _etiqueta("Por ahora los atributos son informativos: el partido usa la media.", 18,
+	var aviso := _etiqueta(_texto_atributos(j), 18,
 		Color(0.7, 0.7, 0.7))
 	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(aviso)
@@ -324,3 +324,16 @@ func _al_tocar_jugar() -> void:
 
 func _al_tocar_menu() -> void:
 	get_tree().change_scene_to_file("res://escenas/menu_principal.tscn")
+
+
+## Explicación corta de qué hacen los atributos de este jugador en el partido.
+func _texto_atributos(j: Dictionary) -> String:
+	match j.pos:
+		"POR":
+			return "En el partido: REF, EST y COL frenan los tiros rivales; MAN evita rebotes."
+		"DEF":
+			return "En el partido: DEF y FIS frenan al rival; RIT y PAS ayudan a atacar por las bandas."
+		"MED":
+			return "En el partido: PAS y REG crean ocasiones (y asistencias); DEF y FIS recuperan balones; TIR da goles."
+		_:
+			return "En el partido: TIR decide cuántos goles marca; REG y RIT crean ocasiones; FIS gana duelos."
