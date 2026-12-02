@@ -46,7 +46,7 @@ def main():
         if linea.startswith("=="):
             club = linea[2:].strip()
             continue
-        nombre, puesto, edad, media, rasgos = (linea.split(";") + [""])[:5]
+        nombre, puesto, edad, media, rasgos, nac = (linea.split(";") + ["", ""])[:6]
         edad, media = int(edad), int(media)
         atr = []
         for i, ajuste in enumerate(PLANTILLA[puesto]):
@@ -57,11 +57,11 @@ def main():
             atr.append(max(20, min(97, v)))
         pot = min(95, media + EXTRA_POTENCIAL.get(edad, 0) + (abs(ruido(nombre, 9, 2)) if edad <= 23 else 0))
         n += 1
-        filas.append([f"{prefijo}{n:04d}", club, nombre, GRUPO[puesto], puesto, edad, media, pot] + atr)
+        filas.append([f"{prefijo}{n:04d}", club, nombre, GRUPO[puesto], puesto, edad, media, pot] + atr + [nac or "ENG"])
     with open(f"datos/{liga}.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["id", "club", "nombre", "posicion", "puesto", "edad", "media", "potencial",
-                    "ritmo", "tiro", "pase", "regate", "defensa", "fisico"])
+                    "ritmo", "tiro", "pase", "regate", "defensa", "fisico", "nacionalidad"])
         w.writerows(filas)
     clubes = {}
     for fila in filas:

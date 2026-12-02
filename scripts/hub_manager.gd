@@ -1,16 +1,19 @@
 extends Control
 ## El "hub" del mánager: la pantalla central de tu carrera.
 ## Arriba ves tu club, abajo una barra para moverte entre secciones.
-## "Inicio", "Plantilla", "Fichajes" y "Tabla" tienen contenido; "Entrenar" dice "Próximamente".
+## Secciones: "Inicio", "Plantilla" (tácticas), "Entrenar" (instalaciones y
+## lista de jugadores), "Fichajes" y "Tabla".
 
-const TEXTOS_SECCIONES := {
-	"Entrenar": "Aquí podrás entrenar a tus jugadores para que mejoren.",
-}
+const TEXTOS_SECCIONES := {}
 const PantallaFichajes = preload("res://scripts/pantalla_fichajes.gd")
 var fichajes = PantallaFichajes.new(self)
 const PantallaTacticas = preload("res://scripts/pantalla_tacticas.gd")
 const FichaTactica = preload("res://scripts/ficha_tactica.gd")
 var tacticas_ui = PantallaTacticas.new(self)
+const PantallaEntrenamiento = preload("res://scripts/pantalla_entrenamiento.gd")
+var entrenamiento = PantallaEntrenamiento.new(self)
+const Bandera = preload("res://scripts/bandera.gd")
+const Paises = preload("res://datos/paises.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -89,6 +92,8 @@ func _al_elegir_seccion(nombre: String) -> void:
 			_mostrar_tabla()
 		"Fichajes":
 			fichajes.mostrar(%ListaSeccion, %TextoSeccion)
+		"Entrenar":
+			entrenamiento.mostrar(%ListaSeccion, %TextoSeccion)
 		_:
 			%TextoSeccion.text = TEXTOS_SECCIONES.get(nombre, "") + "\n\nPróximamente."
 
@@ -123,46 +128,8 @@ func _mostrar_plantilla() -> void:
 	if jugadores.is_empty():
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
-	%TextoSeccion.text = "Tu formación, tu 11 y cómo juegan. Toca un jugador de la lista para ver su carta."
+	%TextoSeccion.text = "Tu formación, tu 11 y cómo juegan. La lista completa (país, edad, media y potencial) está en Entrenar."
 	tacticas_ui.mostrar(%ListaSeccion)
-	var titulo := _etiqueta("TODA LA PLANTILLA", 22, DORADO)
-	titulo.theme_type_variation = &"TextoEtiqueta"
-	%ListaSeccion.add_child(titulo)
-	var tt = Juego.tacticas
-	var titulares: Array = tt.tactica.once
-	var anchos := [64, 0, 44, 56, 56, 64, 40, 40]
-	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "ED", "MED", "POT", "ENE", "G", "A"], anchos, true, 20))
-	for grupo in ["POR", "DEF", "MED", "DEL"]:
-		for j in jugadores:
-			if j.pos != grupo:
-				continue
-			var e := Juego.estadistica_jugador(j)
-			var es_titular: bool = titulares.has(j.id)
-			var ene: String = ("LES %d" % tt.lesion(j)) if tt.lesionado(j) else "%d%%" % roundi(tt.energia(j))
-			var fila := _fila([j.puesto, j.nombre, j.edad, j.media, j.potencial, ene, e.goles, e.asistencias],
-				anchos, false, 22)
-			var etiqueta_ene: Label = fila.get_child(5)
-			etiqueta_ene.add_theme_font_size_override("font_size", 18)
-			etiqueta_ene.add_theme_color_override("font_color", Color(0.91, 0.3, 0.24) if tt.lesionado(j)
-				else FichaTactica.color_energia(tt.energia(j)))
-			if not es_titular:
-				fila.modulate = Color(1, 1, 1, 0.6)
-			var boton := Button.new()
-			boton.flat = true
-			boton.custom_minimum_size = Vector2(0, 52)
-			boton.pressed.connect(_mostrar_carta.bind(j))
-			fila.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			for hijo in fila.get_children():
-				hijo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			boton.add_child(fila)
-			%ListaSeccion.add_child(boton)
-	var nota := Label.new()
-	nota.text = "Los jugadores en gris son suplentes. ENE: energía (LES: lesionado, jornadas que le faltan)."
-	nota.theme_type_variation = &"TextoSuave"
-	nota.add_theme_font_size_override("font_size", 20)
-	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	%ListaSeccion.add_child(nota)
 
 
 ## Carta del jugador, estilo cromo: media, puesto, atributos y su temporada.
@@ -215,6 +182,15 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	etiqueta_club.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(etiqueta_club)
 	info.add_child(_etiqueta("%d años  ·  Potencial %d" % [j.edad, j.potencial], 24, Color.WHITE))
+	var pais := HBoxContainer.new()
+	pais.add_theme_constant_override("separation", 10)
+	var bandera := Bandera.new()
+	bandera.codigo = Juego.nacionalidad(j)
+	bandera.custom_minimum_size = Vector2(42, 28)
+	bandera.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pais.add_child(bandera)
+	pais.add_child(_etiqueta(Paises.nombre(Juego.nacionalidad(j)), 24, Color.WHITE))
+	info.add_child(pais)
 
 	var separador := ColorRect.new()
 	separador.color = color_carta
