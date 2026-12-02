@@ -28,8 +28,7 @@ func _initialize() -> void:
 				partidos += 1
 				goles += r.gl + r.gv
 				res[0 if r.gl > r.gv else (1 if r.gl == r.gv else 2)] += 1
-			J.jornada += 1
-			J.mercado.despues_de_jornada()
+			J.pasar_jornada()
 		for z in J._rendimientos().values():
 			sd += z * z
 			nz += 1

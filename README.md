@@ -41,3 +41,20 @@ ofertas de otros clubes por tus jugadores, libres, cesiones, renovaciones, notic
   jugadores; los grandes de Europa y Arabia también compran en la Premier.
 - Números para afinar: `datos/economia.gd`. Clubes de otras ligas: `datos/mundo.gd`.
 - Pruebas: `herramientas/probar_simulacion.gd` (muchas temporadas) y `herramientas/probar_mercado.gd`.
+
+## Tácticas, alineación y energía
+
+Sección **Plantilla** del hub: arriba una cancha con tu 11.
+
+- **22 formaciones** (4-3-3, 4-2-3-1, 4-4-2, rombo, 3-5-2, 5-3-2...). Arrastra un jugador sobre
+  otro (o toca uno y luego el otro) para cambiarlos; toca dos veces para ver su carta.
+  "11 automático" deja que el ayudante elija el 11 antes de cada partido descansando a los cansados.
+- **Fuera de su puesto rinde menos**: el número de la ficha es su media en ese lugar
+  (amarillo = un poco peor, rojo = mucho peor). Un portero de delantero es un desastre.
+- **Esfuerzo** (bajo / normal / alto) y **estilo** (defensivo / balanceado / ofensivo).
+- **Energía**: baja después de cada partido (más con esfuerzo alto, menos con buen físico), se
+  recupera entre jornadas y entrando desde el banco. Cansado rinde menos y se lesiona más.
+- **Lesiones** de 1 a 20 jornadas. Cambios automáticos a los ~65 minutos.
+- **La IA** elige la formación que mejor le queda a su plantilla, rota a los cansados y decide
+  esfuerzo y estilo según el rival.
+- Números para afinar: `datos/tacticas.gd`. Prueba: `herramientas/probar_tacticas.gd`.
