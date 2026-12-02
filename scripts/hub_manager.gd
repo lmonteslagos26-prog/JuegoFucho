@@ -1,12 +1,13 @@
 extends Control
 ## El "hub" del mánager: la pantalla central de tu carrera.
 ## Arriba ves tu club, abajo una barra para moverte entre secciones.
-## "Inicio", "Plantilla" y "Tabla" tienen contenido; el resto dice "Próximamente".
+## "Inicio", "Plantilla", "Fichajes" y "Tabla" tienen contenido; "Entrenar" dice "Próximamente".
 
 const TEXTOS_SECCIONES := {
 	"Entrenar": "Aquí podrás entrenar a tus jugadores para que mejoren.",
-	"Fichajes": "Aquí podrás comprar y vender jugadores.",
 }
+const PantallaFichajes = preload("res://scripts/pantalla_fichajes.gd")
+var fichajes = PantallaFichajes.new(self)
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -49,6 +50,11 @@ func _actualizar_datos() -> void:
 		%Rival.text = visita
 		%BotonJugar.text = "Jugar partido"
 	%Puntos.text = "Vas %dº con %d puntos." % [Juego.posicion_actual(), Juego.puntos]
+	if Juego.mercado.ventana_abierta():
+		%Puntos.text += "\nEl mercado de fichajes está abierto."
+		var n: int = Juego.mercado.ofertas_por_tus_jugadores().size()
+		if n > 0:
+			%Puntos.text += " Tienes %d oferta%s por tus jugadores (Fichajes → Ofertas)." % [n, "" if n == 1 else "s"]
 	%Texto.text = Juego.texto_objetivo()
 
 
@@ -66,8 +72,16 @@ func _al_elegir_seccion(nombre: String) -> void:
 			_mostrar_plantilla()
 		"Tabla":
 			_mostrar_tabla()
+		"Fichajes":
+			fichajes.mostrar(%ListaSeccion, %TextoSeccion)
 		_:
 			%TextoSeccion.text = TEXTOS_SECCIONES.get(nombre, "") + "\n\nPróximamente."
+
+
+## Vuelve a dibujar la sección abierta (después de fichar, vender...).
+func refrescar_seccion() -> void:
+	%Dinero.text = Juego.dinero_con_formato()
+	_al_elegir_seccion(_seccion_actual)
 
 
 func _fila(textos: Array, anchos: Array, resaltar: bool = false, tam: int = 22) -> HBoxContainer:
@@ -128,7 +142,8 @@ func _mostrar_plantilla() -> void:
 
 
 ## Carta del jugador, estilo cromo: media, puesto, atributos y su temporada.
-func _mostrar_carta(j: Dictionary) -> void:
+## "acciones" (opcional) agrega botones: se llama con (columna, cerrar).
+func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	var fondo := ColorRect.new()
 	fondo.color = Color(0, 0, 0, 0.75)
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -169,7 +184,12 @@ func _mostrar_carta(j: Dictionary) -> void:
 	var nombre := _etiqueta(j.nombre, 36, Color.WHITE)
 	nombre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(nombre)
-	info.add_child(_etiqueta(Juego.nombre_club, 24, DORADO))
+	var club_texto: String = j.club if j.club != "" else "Sin club (libre)"
+	if str(j.get("cedido_de", "")) != "":
+		club_texto += " (cedido por %s)" % j.cedido_de
+	var etiqueta_club := _etiqueta(club_texto, 24, DORADO)
+	etiqueta_club.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(etiqueta_club)
 	info.add_child(_etiqueta("%d años  ·  Potencial %d" % [j.edad, j.potencial], 24, Color.WHITE))
 
 	var separador := ColorRect.new()
@@ -195,7 +215,15 @@ func _mostrar_carta(j: Dictionary) -> void:
 		fila.add_child(_etiqueta(nombres[i], 32, Color.WHITE))
 		rejilla.add_child(fila)
 
-	var e := Juego.estadistica_jugador(j)
+	var m = Juego.mercado
+	var mercado_texto := "Valor: %s" % Juego.dinero_corto(m.valor(j))
+	if j.club != "":
+		mercado_texto += "  ·  Sueldo: %s/sem  ·  Contrato hasta %d" % [Juego.dinero_corto(int(j.salario)), m.anio_fin_contrato(j)]
+	var linea_mercado := _etiqueta(mercado_texto, 22, DORADO)
+	linea_mercado.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(linea_mercado)
+
+	var e := Juego.estadistica_jugador(j, j.club)
 	var temporada := "Esta temporada: %d partidos, %d goles, %d asistencias" % [e.pj, e.goles, e.asistencias]
 	if e.pj > 0:
 		temporada += ", nota %.1f" % e.nota
@@ -206,6 +234,9 @@ func _mostrar_carta(j: Dictionary) -> void:
 		Color(0.7, 0.7, 0.7))
 	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(aviso)
+
+	if acciones.is_valid():
+		acciones.call(col, fondo.queue_free)
 
 	var cerrar := Button.new()
 	cerrar.text = "Cerrar"
@@ -312,10 +343,12 @@ func _al_tocar_jugar() -> void:
 		var marcador := "%s %d - %d %s" % [Juego.nombre_club, r.goles_tuyos, r.goles_rival, r.rival]
 		if not r.local:
 			marcador = "%s %d - %d %s" % [r.rival, r.goles_rival, r.goles_tuyos, Juego.nombre_club]
-		var texto := "%s  %s\nPremio: %s" % [titulo, marcador, Juego.formatear_dinero(r.premio)]
+		var texto := "%s  %s" % [titulo, marcador]
 		if not r.goleadores.is_empty():
 			texto += "\nGoles: " + ", ".join(r.goleadores)
 		%Resultado.text = texto
+	for aviso in r.get("avisos", []):
+		%Resultado.text += "\n" + aviso
 	if r.fin_temporada:
 		%Resultado.text += "\n¡Se terminó la temporada!"
 	%Resultado.visible = true

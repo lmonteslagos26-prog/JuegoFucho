@@ -26,3 +26,18 @@ Empiezas con un club en la División 5 y lo subes hasta la División 1.
 Pantallas actuales: **menú principal** (botón Jugar), **elegir modo** (crear tu club o dirigir uno existente), **crear club**, **elegir club existente** y el
 **hub del mánager** (próximo partido, objetivo y barra de secciones). El botón "Jugar partido"
 por ahora da un resultado al azar: es un marcador de posición hasta tener partidos de verdad.
+
+## Mercado de fichajes y dinero
+
+Sección **Fichajes** del hub: buscar jugadores (de la Premier y de clubes de otras ligas),
+ofertar al club (acepta, rechaza o pide más), negociar sueldo y años con el jugador,
+ofertas de otros clubes por tus jugadores, libres, cesiones, renovaciones, noticias y finanzas.
+
+- **Dinero estilo FIFA**: no se cobra por partido. Al terminar la temporada la directiva da el
+  presupuesto según el puesto en la tabla y la fama del club (`Juego.mercado.sumar_premio()`
+  queda listo para premios de copas y Champions). Los sueldos tienen un límite semanal aparte.
+- **Ventanas**: verano (pretemporada hasta la jornada 3) y enero (3 jornadas desde la mitad).
+- **La IA** ficha lo que le falta, vende lo que le sobra, cede juveniles, renueva o deja ir a sus
+  jugadores; los grandes de Europa y Arabia también compran en la Premier.
+- Números para afinar: `datos/economia.gd`. Clubes de otras ligas: `datos/mundo.gd`.
+- Pruebas: `herramientas/probar_simulacion.gd` (muchas temporadas) y `herramientas/probar_mercado.gd`.

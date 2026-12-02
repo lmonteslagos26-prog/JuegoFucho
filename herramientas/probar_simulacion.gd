@@ -2,6 +2,8 @@ extends SceneTree
 ## Prueba sin pantalla: simula varias temporadas seguidas de la Premier y
 ## muestra si los números son realistas (goles, local/empate/visita, puntos
 ## del campeón) y cómo evolucionan los jugadores.
+## También muestra el mercado: fichajes de cada temporada, nivel, plantilla,
+## dinero y sueldos de cada club (la IA maneja también al club del jugador).
 ## Uso: godot --headless --path . -s herramientas/probar_simulacion.gd -- 5
 
 func _initialize() -> void:
@@ -11,7 +13,9 @@ func _initialize() -> void:
 		temporadas = int(args[0])
 	var J = load("res://scripts/juego.gd").new()
 	root.add_child(J)
-	J.nueva_carrera("Arsenol", 1000, "premier")
+	J.mercado.ia_controla_tu_club = true
+	J.nueva_carrera("Arsenol", 180000000, "premier")
+	_informe_economia(J, "Inicio")
 	var sd := 0.0
 	var nz := 0
 	for t in temporadas:
@@ -24,7 +28,8 @@ func _initialize() -> void:
 				partidos += 1
 				goles += r.gl + r.gv
 				res[0 if r.gl > r.gv else (1 if r.gl == r.gv else 2)] += 1
-		J.jornada = J.calendario.size() + 1
+			J.jornada += 1
+			J.mercado.despues_de_jornada()
 		for z in J._rendimientos().values():
 			sd += z * z
 			nz += 1
@@ -39,7 +44,9 @@ func _initialize() -> void:
 		for c in ev.slice(0, 3):
 			print("   ↑ pot %s (%s, %d) media %d→%d pot %d→%d rend %+.1f pj %d" % [c.nombre, c.club,
 				c.edad, c.media_antes, c.media, c.potencial_antes, c.potencial, c.rendimiento, c.pj])
+		_informe_mercado(J, t + 1)
 		J.siguiente_temporada()
+		_informe_economia(J, "Pretemporada %d" % (t + 2))
 	# Edades y medias al final
 	var por_edad := {}
 	for club in J.clubes_de_la_liga():
@@ -73,3 +80,44 @@ static func probar_niveles(J) -> void:
 				m += j.media
 				p += j.potencial
 			print("Nivel %d, rendimiento %+.1f: media 70→%.1f, potencial 80→%.1f" % [nivel[0], z, m / 2000, p / 2000])
+
+
+## Fichajes de la temporada: cuántos, cuánto dinero y los más caros.
+static func _informe_mercado(J, t: int) -> void:
+	var tipos := {}
+	var total := 0
+	var caros := []
+	for n in J.mercado.noticias:
+		if int(n.temporada) != t:
+			continue
+		tipos[n.tipo] = int(tipos.get(n.tipo, 0)) + 1
+		if n.tipo == "traspaso":
+			total += int(n.monto)
+			caros.append(n)
+	caros.sort_custom(func(a, b): return a.monto > b.monto)
+	print("   mercado T%d: %s | gastado en traspasos %s" % [t, str(tipos), J.dinero_corto(total)])
+	for n in caros.slice(0, 4):
+		print("      %s (%d, %d) %s → %s  %s" % [n.nombre, n.edad, n.media, n.desde, n.hacia, J.dinero_corto(n.monto)])
+
+
+## Nivel, plantilla, dinero y sueldos de cada club.
+static func _informe_economia(J, titulo: String) -> void:
+	var M = J.mercado
+	var filas := []
+	var libres: int = J.libres().size()
+	var afuera := 0
+	for c in M.clubes_exteriores():
+		afuera += J.plantilla(c.liga, c.nombre).size()
+	for club in J.clubes_de_la_liga():
+		var lista: Array = J.plantilla_de(club)
+		var edad := 0.0
+		for j in lista:
+			edad += j.edad
+		filas.append([club, J.media_once(club), lista.size(), edad / maxf(1, lista.size()),
+			M.dinero_de(club), M.masa_salarial(club), M.limite_sueldos(club), M.info_club(club).rep])
+	filas.sort_custom(func(a, b): return a[1] > b[1])
+	print("== %s | media liga %.1f | libres %d | jugadores afuera %d | total %d" % [titulo,
+		J.media_de_la_liga(), libres, afuera, J.jugadores.size()])
+	for f in filas:
+		print("   %-18s once %.1f  plantilla %d  edad %.1f  dinero %-9s sueldos %-9s/%-9s rep %.0f" % [
+			f[0], f[1], f[2], f[3], J.dinero_corto(f[4]), J.dinero_corto(f[5]), J.dinero_corto(f[6]), f[7]])

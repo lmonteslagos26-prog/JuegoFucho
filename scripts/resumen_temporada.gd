@@ -38,7 +38,6 @@ func _armar(r: Dictionary) -> void:
 	var cumplido: bool = r.objetivo_cumplido
 	_texto(tarjeta, ("✔ Objetivo cumplido: " if cumplido else "✘ Objetivo no cumplido: ") + r.objetivo,
 		22, VERDE if cumplido else ROJO)
-	_texto(tarjeta, "Premio por la posición: %s" % Juego.formatear_dinero(int(r.premio_final)), 22, DORADO)
 
 	# Récord
 	tarjeta = _tarjeta(c, "TU TEMPORADA")
@@ -48,6 +47,41 @@ func _armar(r: Dictionary) -> void:
 	if not mv.is_empty():
 		_texto(tarjeta, "Mejor victoria: %d-%d contra %s (jornada %d)" % [
 			int(mv.gf), int(mv.gc), mv.rival, int(mv.jornada)], 22)
+
+	# Dinero para la próxima temporada (como en los juegos de mánager:
+	# la directiva da el presupuesto según el puesto final).
+	if r.has("presupuesto"):
+		tarjeta = _tarjeta(c, "PRESUPUESTO PARA LA PRÓXIMA TEMPORADA")
+		for p in r.presupuesto:
+			_texto(tarjeta, "%s: %s" % [p.concepto, Juego.dinero_corto(int(p.monto))], 22)
+		_texto(tarjeta, "La directiva te da %s." % Juego.dinero_corto(int(r.premio_final)), 26, DORADO)
+		_texto(tarjeta, "Presupuesto total para fichar: %s" % Juego.dinero_corto(int(r.dinero_total)), 24, DORADO)
+		_texto(tarjeta, "Esta temporada gastaste %s en fichajes y vendiste por %s." % [
+			Juego.dinero_corto(int(r.get("gastado", 0))), Juego.dinero_corto(int(r.get("ingresado", 0)))], 20)
+
+	# Contratos: se van libres, vuelven cedidos
+	if not r.get("se_van", []).is_empty() or not r.get("vuelven", []).is_empty():
+		tarjeta = _tarjeta(c, "CONTRATOS Y CESIONES")
+		for e in r.get("se_van", []):
+			_texto(tarjeta, "Se va libre: %s (%s, %d años, media %d). No le renovaste." % [
+				e.nombre, e.pos, int(e.edad), int(e.media)], 20, ROJO)
+		for e in r.get("vuelven", []):
+			_texto(tarjeta, "Vuelve de su cesión en %s: %s (media %d, potencial %d)" % [
+				e.desde, e.nombre, int(e.media), int(e.potencial)], 20, VERDE)
+
+	# Mercado de la temporada
+	if not r.get("tus_fichajes", []).is_empty() or not r.get("tus_ventas", []).is_empty():
+		tarjeta = _tarjeta(c, "TUS FICHAJES Y VENTAS")
+		for n in r.get("tus_fichajes", []):
+			_texto(tarjeta, "Llegó %s (%s, %d) de %s · %s" % [n.nombre, n.pos, int(n.media),
+				n.desde if n.desde != "" else "libre", Juego.dinero_corto(int(n.monto))], 20, VERDE)
+		for n in r.get("tus_ventas", []):
+			_texto(tarjeta, "Se fue %s a %s · %s" % [n.nombre, n.hacia, Juego.dinero_corto(int(n.monto))], 20)
+	if not r.get("fichajes_liga", []).is_empty():
+		tarjeta = _tarjeta(c, "LOS FICHAJES MÁS CAROS DEL AÑO")
+		for n in r.fichajes_liga:
+			_texto(tarjeta, "%s (%d) · %s → %s · %s" % [n.nombre, int(n.media), n.desde, n.hacia,
+				Juego.dinero_corto(int(n.monto))], 20, DORADO if Juego.nombre_club in [n.desde, n.hacia] else Color.WHITE)
 
 	# Mejores jugadores
 	if not r.mejores_jugadores.is_empty():

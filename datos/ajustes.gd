@@ -123,12 +123,15 @@ const PROB_PERDER_POTENCIAL_SIN_JUGAR := 0.35
 ## el techo es la media de los titulares de esa liga + MARGEN_TECHO. Lo que
 ## pase de ese techo sube solo al 25%. Un crack de League One (liga de ~64)
 ## no llega a 90 de potencial por una gran temporada: tiene que subir de liga.
+## "media": la media normal de los titulares de esa liga. El techo usa la
+## media real de la liga, pero nunca más que esta (si la liga se llena de
+## cracks, el techo no sube sin fin).
 const NIVELES_LIGA := {
-	1: {"factor": 1.0},    # Premier
-	2: {"factor": 0.6},    # Championship
-	3: {"factor": 0.35},   # League One
-	4: {"factor": 0.25},
-	5: {"factor": 0.15},
+	1: {"factor": 1.0, "media": 80.0},    # Premier
+	2: {"factor": 0.6, "media": 70.0},    # Championship
+	3: {"factor": 0.35, "media": 64.0},   # League One
+	4: {"factor": 0.25, "media": 58.0},
+	5: {"factor": 0.15, "media": 50.0},
 }
 const MARGEN_TECHO := 12.0
 const SUBIDA_SOBRE_TECHO := 0.25
@@ -164,7 +167,7 @@ const PROB_RETIRO_MAXIMA := 0.9   # 38 años o más
 ## Edad entre 17 y 19. Su media queda por debajo de la media del club, y su
 ## potencial por encima de su media (algunos salen cracks, otros no).
 const CANTERA_MEDIA_BAJO_CLUB := [8.0, 18.0]   # cuántos puntos menos que el club
-const CANTERA_POTENCIAL_EXTRA := [5.0, 20.0]   # cuánto puede crecer
+const CANTERA_POTENCIAL_EXTRA := [3.0, 16.0]   # cuánto puede crecer
 
 ## Atributos de un jugador nuevo según su puesto: media + este ajuste.
 ## [RIT, TIR, PAS, REG, DEF, FIS] (porteros: [EST, MAN, SAQ, REF, VEL, COL])
