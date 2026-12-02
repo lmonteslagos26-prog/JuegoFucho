@@ -14,13 +14,13 @@ extends RefCounted
 ## Goles esperados de un partido entre dos equipos iguales.
 ## Calibrado con la Premier real: ~2,8 goles por partido,
 ## 45% gana el local, 25% empate, 30% gana la visita.
-const GOLES_BASE_LOCAL := 1.47
-const GOLES_BASE_VISITA := 1.16
+const GOLES_BASE_LOCAL := 1.50
+const GOLES_BASE_VISITA := 1.19
 ## Goles "compartidos" por los dos equipos: hace que los marcadores de ambos
 ## se parezcan un poco (partidos abiertos o cerrados) y sube los empates.
 const GOLES_COMPARTIDOS := 0.2
 ## Cuánto pesa cada punto de diferencia entre ataque y defensa rival.
-const SENSIBILIDAD := 0.062
+const SENSIBILIDAD := 0.07
 ## Qué tanto cambia un equipo de un día a otro (días buenos y malos).
 const VARIACION_DIA := 0.10
 ## 3 de cada 4 goles tienen asistencia.
@@ -31,9 +31,8 @@ const PROB_ASISTENCIA := 0.75
 ## misma media, pero la media sigue contando.
 const MEZCLA_ATRIBUTOS := 0.6
 
-## Qué aporta cada posición al ATAQUE y a la DEFENSA del equipo.
-const PESO_ATAQUE := {"POR": 0.0, "DEF": 0.15, "MED": 0.35, "DEL": 0.5}
-const PESO_DEFENSA := {"POR": 0.3, "DEF": 0.5, "MED": 0.2, "DEL": 0.0}
+## Qué aporta cada puesto al ATAQUE y a la DEFENSA del equipo, quién marca
+## y quién asiste según su puesto: ver datos/tacticas.gd (PUESTOS, PESO_GOL).
 
 ## Qué atributos usa cada posición para atacar: [RIT, TIR, PAS, REG, DEF, FIS]
 const ATRIBUTOS_ATAQUE := {
@@ -54,15 +53,8 @@ const ATRIBUTOS_GOL := [0.05, 0.65, 0.0, 0.15, 0.0, 0.15]
 ## Quién asiste: pase sobre todo, luego regate y ritmo.
 const ATRIBUTOS_ASISTENCIA := [0.15, 0.0, 0.55, 0.30, 0.0, 0.0]
 
-## Probabilidad relativa de marcar / asistir según la posición.
-## Con 3 DEL, 3 MED y 4 DEF da ~60% de goles de delanteros, ~30% de medios
-## y ~10% de defensas, parecido a la Premier real.
-const PESO_GOL := {"POR": 0.0, "DEF": 0.12, "MED": 0.5, "DEL": 1.0}
-const PESO_ASISTENCIA := {"POR": 0.02, "DEF": 0.4, "MED": 1.0, "DEL": 0.75}
-
-## Rotación: probabilidad de que un titular descanse en un partido
-## (cansancio, molestias, partidos de copa). Así los suplentes suman minutos.
-const PROB_ROTACION := 0.08
+## La rotación (quién descansa) ahora depende de la energía de cada
+## jugador: ver datos/tacticas.gd.
 
 
 # ============================================================ DESARROLLO
@@ -99,7 +91,7 @@ const MINUTOS_PARA_RENDIMIENTO := 0.25
 ## Rendimiento: se compara la nota media del jugador con la que se espera
 ## de su media. Se mide en "desviaciones": +2 es una temporada enorme
 ## (de cada 40 jugadores, uno), -2 una temporada muy mala.
-const DESVIACION_RENDIMIENTO := 0.36
+const DESVIACION_RENDIMIENTO := 0.31
 const MEDIA_POR_RENDIMIENTO := 0.9       # puntos de media por cada desviación
 const POTENCIAL_POR_RENDIMIENTO := 1.8   # puntos de potencial por cada desviación (buena)
 ## Cuánto puede moverse el potencial según la edad (a los 30 ya no se mueve:

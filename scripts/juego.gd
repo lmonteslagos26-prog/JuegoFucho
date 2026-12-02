@@ -11,6 +11,7 @@ const Ligas = preload("res://datos/ligas.gd")
 const Mercado = preload("res://scripts/mercado.gd")
 const Mundo = preload("res://datos/mundo.gd")
 const Eco = preload("res://datos/economia.gd")
+const Tacticas = preload("res://scripts/tacticas.gd")
 
 ## Liga donde empieza quien crea su propio club (la más baja).
 const LIGA_INICIAL := "division5"
@@ -41,6 +42,8 @@ var resumen_final: Dictionary = {}
 var palmares: Array = []
 ## Mercado de fichajes y dinero de todos los clubes (scripts/mercado.gd).
 var mercado = Mercado.new(self)
+## Tu táctica, la energía y las lesiones (scripts/tacticas.gd).
+var tacticas = Tacticas.new(self)
 
 # --- Opciones ---
 var musica_activada: bool = true
@@ -62,6 +65,7 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String 
 	temporada = 1
 	dinero = dinero_inicial
 	palmares = []
+	tacticas.tactica = Tacticas.tactica_vacia()
 	# Carrera nueva: los jugadores vuelven a ser los del archivo de la liga.
 	mercado.nueva_carrera()
 	_crear_mundo()
@@ -77,6 +81,7 @@ func _empezar_temporada(pretemporada: bool) -> void:
 	estadisticas = {}
 	resumen_final = {}
 	mercado.empezar_temporada(pretemporada)
+	tacticas.empezar_temporada()
 	_reiniciar_tabla()
 	_sortear_formas()
 	calendario = _crear_calendario(clubes_de_la_liga())
@@ -175,6 +180,8 @@ func _reindexar() -> void:
 
 ## Cambia a un jugador de club (o lo deja libre con "" y "").
 func mover_jugador(j: Dictionary, id_liga: String, club: String) -> void:
+	tacticas.olvidar(str(j.club))
+	tacticas.olvidar(club)
 	j.liga = id_liga
 	j.club = club
 	_indice_sucio = true
@@ -405,6 +412,7 @@ func jugar_partido_rapido() -> Dictionary:
 	if temporada_terminada():
 		resultado.fin_temporada = true
 		return resultado
+	tacticas.avisos = []
 	for p in calendario[jornada - 1]:
 		if p[0] == "" or p[1] == "":
 			continue
@@ -414,19 +422,26 @@ func jugar_partido_rapido() -> Dictionary:
 			resultado.goles_tuyos = r.gl if soy_local else r.gv
 			resultado.goles_rival = r.gv if soy_local else r.gl
 			resultado.goleadores = r.goleadores_local if soy_local else r.goleadores_visita
+			resultado["xg"] = [r.xl, r.xv] if soy_local else [r.xv, r.xl]
 			resultados.append({"jornada": jornada, "rival": proximo_rival, "local": soy_local,
 				"gf": resultado.goles_tuyos, "gc": resultado.goles_rival})
 	# Ya no se cobra por partido: el dinero llega al final de la temporada.
 	puntos = int(tabla.get(nombre_club, {}).get("pts", 0))
-	jornada += 1
-	mercado.despues_de_jornada()
-	resultado.avisos = mercado.avisos.duplicate()
+	pasar_jornada()
+	resultado.avisos = tacticas.avisos.duplicate() + mercado.avisos.duplicate()
 	if temporada_terminada():
 		_cerrar_temporada()
 		resultado.fin_temporada = true
 	_preparar_proximo_partido()
 	guardar_partida()
 	return resultado
+
+
+## Después de jugar todos los partidos de la jornada: pasa una semana.
+func pasar_jornada() -> void:
+	jornada += 1
+	tacticas.despues_de_jornada()
+	mercado.despues_de_jornada()
 
 
 # ---------------------------------------------------- Modelo de simulación
@@ -454,79 +469,92 @@ var formas: Dictionary = {}
 
 
 ## Simula un partido, lo anota en la tabla y reparte goles, asistencias y notas.
+## Cada club llega con su plan (formación, 11, esfuerzo y estilo; ver
+## scripts/tacticas.gd). Juegan dos fases: hasta los cambios (~65') y
+## después, con los suplentes frescos y los titulares más cansados.
 func _jugar(local: String, visita: String) -> Dictionary:
-	var once_local := once_del_partido(local)
-	var once_visita := once_del_partido(visita)
+	var eq_local: Dictionary = tacticas.equipo_del_partido(tacticas.plan_partido(local, visita, true))
+	var eq_visita: Dictionary = tacticas.equipo_del_partido(tacticas.plan_partido(visita, local, false))
 	# Una parte de los goles es "compartida" (partidos abiertos o cerrados):
 	# así hay tantos empates como en la vida real.
 	var comunes := _poisson(A.GOLES_COMPARTIDOS)
-	var gl := comunes + _poisson(maxf(0.05, _goles_esperados(once_local, once_visita, true) - A.GOLES_COMPARTIDOS))
-	var gv := comunes + _poisson(maxf(0.05, _goles_esperados(once_visita, once_local, false) - A.GOLES_COMPARTIDOS))
+	var xl := _goles_esperados(eq_local, eq_visita, true)
+	var xv := _goles_esperados(eq_visita, eq_local, false)
+	var gl := comunes + _poisson(maxf(0.05, xl - A.GOLES_COMPARTIDOS))
+	var gv := comunes + _poisson(maxf(0.05, xv - A.GOLES_COMPARTIDOS))
 	_anotar_partido(local, visita, gl, gv)
-	var jugadas_local := _repartir_goles(local, once_local, gl)
-	var jugadas_visita := _repartir_goles(visita, once_visita, gv)
-	_poner_notas(local, once_local, gl, gv, jugadas_local)
-	_poner_notas(visita, once_visita, gv, gl, jugadas_visita)
-	return {"gl": gl, "gv": gv,
+	var jugadas_local := _repartir_goles(local, eq_local.jugaron, gl)
+	var jugadas_visita := _repartir_goles(visita, eq_visita.jugaron, gv)
+	_poner_notas(local, eq_local.jugaron, gl, gv, jugadas_local)
+	_poner_notas(visita, eq_visita.jugaron, gv, gl, jugadas_visita)
+	tacticas.avisos.append_array(tacticas.despues_del_partido(eq_local))
+	tacticas.avisos.append_array(tacticas.despues_del_partido(eq_visita))
+	return {"gl": gl, "gv": gv, "xl": xl, "xv": xv, "equipo_local": eq_local, "equipo_visita": eq_visita,
 		"goleadores_local": jugadas_local.map(func(x): return x.goleador),
 		"goleadores_visita": jugadas_visita.map(func(x): return x.goleador)}
 
 
-## El 11 de un partido: los titulares, pero a veces alguno descansa y entra
-## el mejor suplente de su posición (así los suplentes suman minutos).
-func once_del_partido(nombre: String) -> Array:
-	var once := titulares(nombre)
-	if once.is_empty():
-		return once
-	var en_cancha := {}
-	for j in once:
-		en_cancha[j.id + j.nombre] = true
-	var suplentes := plantilla_de(nombre).filter(func(j): return not en_cancha.has(j.id + j.nombre))
-	suplentes.sort_custom(func(a, b): return a.media > b.media)
-	for i in once.size():
-		var prob := A.PROB_ROTACION * (0.4 if once[i].pos == "POR" else 1.0)
-		if randf() >= prob:
-			continue
-		for k in suplentes.size():
-			if suplentes[k].pos == once[i].pos:
-				once[i] = suplentes[k]
-				suplentes.remove_at(k)
-				break
-	return once
-
-
 ## Goles que se esperan de "club" contra "rival" (sin jugar el partido).
 func goles_esperados(club: String, rival: String, local: bool) -> float:
-	return _goles_esperados(titulares(club), titulares(rival), local)
+	return _goles_esperados(
+		tacticas.equipo_del_partido(tacticas.plan_partido(club, rival, local)),
+		tacticas.equipo_del_partido(tacticas.plan_partido(rival, club, not local)), local)
 
 
-func _goles_esperados(once: Array, once_rival: Array, local: bool) -> float:
+func _goles_esperados(equipo: Dictionary, rival: Dictionary, local: bool) -> float:
 	var base := A.GOLES_BASE_LOCAL if local else A.GOLES_BASE_VISITA
-	var diferencia := (_fuerza_once(once, "ataque") - _promedio_liga("ataque")) \
-		- (_fuerza_once(once_rival, "defensa") - _promedio_liga("defensa"))
+	var diferencia := (fuerza_equipo(equipo, "ataque") - _promedio_liga("ataque")) \
+		- (fuerza_equipo(rival, "defensa") - _promedio_liga("defensa"))
 	var dia := exp(randfn(0.0, A.VARIACION_DIA))
-	return base * exp(A.SENSIBILIDAD * diferencia) * dia
+	return base * exp(A.SENSIBILIDAD * diferencia) * dia * tacticas.factor_estilo(equipo, rival)
 
 
-## Ataque o defensa de un 11 (en la escala de la media).
-func _fuerza_once(once: Array, tarea: String) -> float:
-	if once.is_empty():
-		return 70.0
-	var pesos: Dictionary = A.PESO_ATAQUE if tarea == "ataque" else A.PESO_DEFENSA
+## Ataque o defensa de un equipo en el partido (en la escala de la media):
+## la fase antes de los cambios pesa ~72%, la de después ~28%. Suma la
+## forma de la formación y el esfuerzo.
+func fuerza_equipo(equipo: Dictionary, tarea: String) -> float:
+	var f: float = tacticas.T.MINUTO_CAMBIOS
+	return f * _fuerza_entradas(equipo.a, tarea) + (1.0 - f) * _fuerza_entradas(equipo.b, tarea) \
+		+ tacticas.extra_fuerza(equipo, tarea)
+
+
+## Ataque o defensa de los que están en la cancha. Cada jugador rinde según
+## sus atributos para su puesto, menos lo que pierde fuera de su puesto y
+## por cansancio. Si faltan jugadores (expulsados, plantilla corta) se nota.
+func _fuerza_entradas(entradas: Array, tarea: String) -> float:
+	if entradas.is_empty():
+		return 60.0
+	var clave := "atq" if tarea == "ataque" else "def"
 	var total := 0.0
 	var suma_pesos := 0.0
-	for j in once:
-		var w: float = pesos.get(j.pos, 0.0)
+	for e in entradas:
+		var w: float = tacticas.datos_puesto(e.rol)[clave]
 		if w > 0.0:
-			total += w * valor_jugador(j, tarea)
+			total += w * valor_en_cancha(e, tarea)
 			suma_pesos += w
-	return total / suma_pesos if suma_pesos > 0.0 else 70.0
+	var faltan := maxi(0, 11 - entradas.size())
+	return (total / suma_pesos if suma_pesos > 0.0 else 60.0) - faltan * 4.0
+
+
+## Valor de un jugador en un puesto de la cancha para una tarea.
+func valor_en_cancha(e: Dictionary, tarea: String) -> float:
+	return valor_jugador(e.j, tarea, e.grupo) - e.pen - tacticas.penal_energia(e.energia)
+
+
+## Un 11 "neutro" (cada uno en su puesto natural, descansado), para medir
+## el nivel normal de la liga.
+func _entradas_neutras(once: Array) -> Array:
+	var lista := []
+	for j in once:
+		var rol: String = tacticas.puesto_de(j)
+		lista.append({"j": j, "rol": rol, "grupo": tacticas.grupo(rol), "pen": 0.0, "energia": 100.0, "min": 1.0})
+	return lista
 
 
 ## Ataque o defensa de un club con sus titulares, comparado con el promedio
 ## de la liga (positivo = mejor que el promedio).
 func fuerza(nombre: String, tarea: String) -> float:
-	return _fuerza_once(titulares(nombre), tarea) - _promedio_liga(tarea)
+	return _fuerza_entradas(_entradas_neutras(titulares(nombre)), tarea) - _promedio_liga(tarea)
 
 
 ## Qué atributos usa un jugador para cada tarea.
@@ -555,12 +583,17 @@ func _compuesto(atributos: Array, pesos: Array) -> float:
 ## Valor de un jugador para una tarea ("ataque", "defensa", "gol",
 ## "asistencia"), en la escala de la media: mezcla su media con los
 ## atributos que importan para esa tarea, más su forma de la temporada.
-func valor_jugador(j: Dictionary, tarea: String) -> float:
+func valor_jugador(j: Dictionary, tarea: String, grupo: String = "") -> float:
 	var forma: float = formas.get(j.id, 0.0)
-	var pesos := _pesos_tarea(tarea, j.pos)
+	if grupo == "":
+		grupo = j.pos
+	# Un portero en el campo, o uno de campo en el arco: sus atributos no sirven.
+	if (grupo == "POR") != (j.pos == "POR"):
+		return j.media + forma
+	var pesos := _pesos_tarea(tarea, grupo)
 	if pesos.is_empty() or j.atributos.size() < 6:
 		return j.media + forma
-	var escala := _compuesto(j.atributos, pesos) + _ajuste_escala(tarea, j.pos)
+	var escala := _compuesto(j.atributos, pesos) + _ajuste_escala(tarea, grupo)
 	return (1.0 - A.MEZCLA_ATRIBUTOS) * j.media + A.MEZCLA_ATRIBUTOS * escala + forma
 
 
@@ -597,7 +630,7 @@ func _promedio_liga(tarea: String) -> float:
 		var clubes := clubes_de_la_liga()
 		var total := 0.0
 		for c in clubes:
-			total += _fuerza_once(titulares(c), tarea)
+			total += _fuerza_entradas(_entradas_neutras(titulares(c)), tarea)
 		_cache_promedios[clave] = total / maxi(1, clubes.size())
 	return _cache_promedios[clave]
 
@@ -645,20 +678,21 @@ func _sortear(pesos: Array) -> int:
 	return pesos.size() - 1
 
 
-## Decide quién marcó cada gol (según su tiro) y quién asistió (según su
-## pase y regate).
-func _repartir_goles(nombre: String, once: Array, goles: int) -> Array:
-	if once.is_empty() or goles == 0:
+## Decide quién marcó cada gol (según su tiro, su puesto y sus minutos) y
+## quién asistió (según su pase y regate).
+func _repartir_goles(nombre: String, jugaron: Array, goles: int) -> Array:
+	if jugaron.is_empty() or goles == 0:
 		return []
+	var TT = tacticas.T
 	var pesos_gol := []
 	var pesos_asis_base := []
-	for j in once:
-		pesos_gol.append(A.PESO_GOL.get(j.pos, 0.0) * _factor_calidad(valor_jugador(j, "gol")))
-		pesos_asis_base.append(A.PESO_ASISTENCIA.get(j.pos, 0.0) * _factor_calidad(valor_jugador(j, "asistencia")))
+	for e in jugaron:
+		pesos_gol.append(TT.PESO_GOL.get(e.rol, 0.3) * e.min * _factor_calidad(valor_jugador(e.j, "gol", e.grupo)))
+		pesos_asis_base.append(TT.PESO_ASISTENCIA.get(e.rol, 0.5) * e.min * _factor_calidad(valor_jugador(e.j, "asistencia", e.grupo)))
 	var jugadas := []
 	for g in goles:
 		var i := _sortear(pesos_gol)
-		var goleador: Dictionary = once[i]
+		var goleador: Dictionary = jugaron[i].j
 		_ficha(nombre, goleador).goles += 1
 		var asistente := ""
 		if randf() < A.PROB_ASISTENCIA:
@@ -666,7 +700,7 @@ func _repartir_goles(nombre: String, once: Array, goles: int) -> Array:
 			pesos_asis[i] = 0.0
 			var a := _sortear(pesos_asis)
 			if a >= 0:
-				var jugador_asis: Dictionary = once[a]
+				var jugador_asis: Dictionary = jugaron[a].j
 				_ficha(nombre, jugador_asis).asistencias += 1
 				asistente = jugador_asis.nombre
 		jugadas.append({"goleador": goleador.nombre, "asistente": asistente})
@@ -678,11 +712,18 @@ func nota_esperada(media: float) -> float:
 	return 6.0 + (media - 78.0) * 0.04
 
 
-## Nota del partido (de 1 a 10) para cada jugador que jugó.
-func _poner_notas(nombre: String, once: Array, gf: int, gc: int, jugadas: Array) -> void:
-	for j in once:
+## Nota del partido (de 1 a 10) para cada titular. Los que entraron desde
+## el banco suman una aparición como suplente (sin nota).
+func _poner_notas(nombre: String, jugaron: Array, gf: int, gc: int, jugadas: Array) -> void:
+	for e in jugaron:
+		var j: Dictionary = e.j
+		var f := _ficha(nombre, j)
+		if e.get("suplente", false):
+			f.ent += 1
+			continue
 		var nota: float = nota_esperada(j.media) + randfn(0.0, 0.45) \
-			+ float(formas.get(j.id, 0.0)) * A.NOTA_POR_FORMA
+			+ float(formas.get(j.id, 0.0)) * A.NOTA_POR_FORMA \
+			- (e.pen + tacticas.penal_energia(e.energia)) * 0.04
 		for jugada in jugadas:
 			if jugada.goleador == j.nombre:
 				nota += 1.0
@@ -692,11 +733,11 @@ func _poner_notas(nombre: String, once: Array, gf: int, gc: int, jugadas: Array)
 			nota += 0.4
 		elif gf < gc:
 			nota -= 0.4
-		if gc == 0 and (j.pos == "POR" or j.pos == "DEF"):
+		var defiende: bool = e.grupo == "POR" or e.grupo == "DEF"
+		if gc == 0 and defiende:
 			nota += 0.7
-		elif j.pos == "POR" or j.pos == "DEF":
+		elif defiende:
 			nota -= 0.15 * gc
-		var f := _ficha(nombre, j)
 		f.pj += 1
 		f.nota_total += clampf(nota, 3.0, 10.0)
 
@@ -710,7 +751,7 @@ func _ficha(club: String, j: Dictionary) -> Dictionary:
 	var clave := _clave_ficha(club, j)
 	if not estadisticas.has(clave):
 		estadisticas[clave] = {"club": club, "nombre": j.nombre, "pos": j.pos,
-			"goles": 0, "asistencias": 0, "pj": 0, "nota_total": 0.0}
+			"goles": 0, "asistencias": 0, "pj": 0, "ent": 0, "nota_total": 0.0}
 	estadisticas[clave].club = club
 	return estadisticas[clave]
 
@@ -720,6 +761,7 @@ func estadistica_jugador(j: Dictionary, club: String = "") -> Dictionary:
 	var f: Dictionary = estadisticas.get(_clave_ficha(club if club != "" else nombre_club, j), {})
 	var pj := int(f.get("pj", 0))
 	return {"goles": int(f.get("goles", 0)), "asistencias": int(f.get("asistencias", 0)), "pj": pj,
+		"ent": int(f.get("ent", 0)),
 		"nota": (float(f.get("nota_total", 0.0)) / pj) if pj > 0 else 0.0}
 
 
@@ -900,7 +942,9 @@ func _evolucionar_liga() -> Array:
 		for j in plantilla_de(club):
 			var e := estadistica_jugador(j, club)
 			var antes := {"media": j.media, "potencial": j.potencial}
-			_evolucionar_jugador(j, float(e.pj) / partidos, rendimientos.get(j.id, 0.0), factor, techo)
+			# Entrar desde el banco cuenta como una parte de un partido.
+			var jugados: float = e.pj + e.ent * tacticas.T.MINUTOS_SUPLENTE
+			_evolucionar_jugador(j, jugados / partidos, rendimientos.get(j.id, 0.0), factor, techo)
 			hechos[j.id] = true
 			cambios.append({"club": club, "nombre": j.nombre, "pos": j.pos, "edad": j.edad,
 				"media_antes": antes.media, "media": j.media,
@@ -1223,6 +1267,7 @@ func guardar_partida() -> void:
 		"mundo": jugadores,
 		"siguiente_id": siguiente_id,
 		"mercado": mercado.guardar(),
+		"tactica": tacticas.guardar(),
 	}
 	var archivo := FileAccess.open(RUTA_PARTIDA, FileAccess.WRITE)
 	if archivo:
@@ -1260,7 +1305,8 @@ func cargar_partida() -> bool:
 			estadisticas[clave] = {"club": str(f.get("club", "")), "nombre": str(f.get("nombre", "")),
 				"pos": str(f.get("pos", "")), "goles": int(f.get("goles", 0)),
 				"asistencias": int(f.get("asistencias", 0)),
-				"pj": int(f.get("pj", 0)), "nota_total": float(f.get("nota_total", 0.0))}
+				"pj": int(f.get("pj", 0)), "ent": int(f.get("ent", 0)),
+				"nota_total": float(f.get("nota_total", 0.0))}
 	resultados = []
 	for r in datos.get("resultados", []):
 		resultados.append({"jornada": int(r.jornada), "rival": str(r.rival), "local": bool(r.local),
@@ -1268,6 +1314,7 @@ func cargar_partida() -> bool:
 	resumen_final = datos.get("resumen_final", {}) if typeof(datos.get("resumen_final")) == TYPE_DICTIONARY else {}
 	palmares = datos.get("palmares", []) if typeof(datos.get("palmares")) == TYPE_ARRAY else []
 	_cargar_mundo(datos)
+	tacticas.cargar(datos.get("tactica", {}))
 	formas = {}
 	var fo = datos.get("formas", {})
 	if typeof(fo) == TYPE_DICTIONARY:
@@ -1299,7 +1346,9 @@ func _cargar_mundo(datos: Dictionary) -> void:
 			j[k] = str(j.get(k, ""))
 		j.atributos = j.get("atributos", []).map(func(x): return int(x))
 		j.transferible = bool(j.get("transferible", false))
-		for k in ["libre_desde", "llegada"]:
+		if j.has("energia"):
+			j.energia = float(j.energia)
+		for k in ["libre_desde", "llegada", "lesion"]:
 			if j.has(k):
 				j[k] = int(j[k])
 		jugadores[str(id)] = j

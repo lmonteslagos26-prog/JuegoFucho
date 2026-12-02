@@ -8,6 +8,9 @@ const TEXTOS_SECCIONES := {
 }
 const PantallaFichajes = preload("res://scripts/pantalla_fichajes.gd")
 var fichajes = PantallaFichajes.new(self)
+const PantallaTacticas = preload("res://scripts/pantalla_tacticas.gd")
+const FichaTactica = preload("res://scripts/ficha_tactica.gd")
+var tacticas_ui = PantallaTacticas.new(self)
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -56,6 +59,18 @@ func _actualizar_datos() -> void:
 		if n > 0:
 			%Puntos.text += " Tienes %d oferta%s por tus jugadores (Fichajes → Ofertas)." % [n, "" if n == 1 else "s"]
 	%Texto.text = Juego.texto_objetivo()
+	if Juego.proximo_rival != "" and not Juego.temporada_terminada():
+		var tt = Juego.tacticas
+		tt.asegurar_tactica()
+		var energia := 0.0
+		var n := 0
+		for j in tt.tu_once():
+			if not j.is_empty():
+				energia += tt.energia(j)
+				n += 1
+		%Puntos.text += "\nTáctica: %s · esfuerzo %s · %s · energía del 11: %d%%" % [
+			tt.formacion(tt.tactica.formacion).nombre, tt.nombre_esfuerzo(tt.tactica.esfuerzo).to_lower(),
+			tt.nombre_estilo(tt.tactica.estilo).to_lower(), roundi(energia / maxi(1, n))]
 
 
 func _al_elegir_seccion(nombre: String) -> void:
@@ -108,19 +123,28 @@ func _mostrar_plantilla() -> void:
 	if jugadores.is_empty():
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
-	%TextoSeccion.text = "Media del 11 titular: %d  ·  Toca un jugador para ver su carta." % roundi(
-		Juego.media_club(Juego.nombre_club))
-	var titulares := Juego.titulares(Juego.nombre_club).map(func(x): return x.id + x.nombre)
-	var anchos := [70, 0, 50, 60, 60, 44, 44]
-	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "ED", "MED", "POT", "G", "A"], anchos, true, 20))
+	%TextoSeccion.text = "Tu formación, tu 11 y cómo juegan. Toca un jugador de la lista para ver su carta."
+	tacticas_ui.mostrar(%ListaSeccion)
+	var titulo := _etiqueta("TODA LA PLANTILLA", 22, DORADO)
+	titulo.theme_type_variation = &"TextoEtiqueta"
+	%ListaSeccion.add_child(titulo)
+	var tt = Juego.tacticas
+	var titulares: Array = tt.tactica.once
+	var anchos := [64, 0, 44, 56, 56, 64, 40, 40]
+	%ListaSeccion.add_child(_fila(["POS", "JUGADOR", "ED", "MED", "POT", "ENE", "G", "A"], anchos, true, 20))
 	for grupo in ["POR", "DEF", "MED", "DEL"]:
 		for j in jugadores:
 			if j.pos != grupo:
 				continue
 			var e := Juego.estadistica_jugador(j)
-			var es_titular: bool = titulares.has(j.id + j.nombre)
-			var fila := _fila([j.puesto, j.nombre, j.edad, j.media, j.potencial, e.goles, e.asistencias],
+			var es_titular: bool = titulares.has(j.id)
+			var ene: String = ("LES %d" % tt.lesion(j)) if tt.lesionado(j) else "%d%%" % roundi(tt.energia(j))
+			var fila := _fila([j.puesto, j.nombre, j.edad, j.media, j.potencial, ene, e.goles, e.asistencias],
 				anchos, false, 22)
+			var etiqueta_ene: Label = fila.get_child(5)
+			etiqueta_ene.add_theme_font_size_override("font_size", 18)
+			etiqueta_ene.add_theme_color_override("font_color", Color(0.91, 0.3, 0.24) if tt.lesionado(j)
+				else FichaTactica.color_energia(tt.energia(j)))
 			if not es_titular:
 				fila.modulate = Color(1, 1, 1, 0.6)
 			var boton := Button.new()
@@ -134,7 +158,7 @@ func _mostrar_plantilla() -> void:
 			boton.add_child(fila)
 			%ListaSeccion.add_child(boton)
 	var nota := Label.new()
-	nota.text = "Los jugadores en gris son suplentes (el 11 titular es el mejor 4-3-3)."
+	nota.text = "Los jugadores en gris son suplentes. ENE: energía (LES: lesionado, jornadas que le faltan)."
 	nota.theme_type_variation = &"TextoSuave"
 	nota.add_theme_font_size_override("font_size", 20)
 	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -224,12 +248,23 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	col.add_child(linea_mercado)
 
 	var e := Juego.estadistica_jugador(j, j.club)
-	var temporada := "Esta temporada: %d partidos, %d goles, %d asistencias" % [e.pj, e.goles, e.asistencias]
+	var temporada := "Esta temporada: %d partidos" % e.pj
+	if e.ent > 0:
+		temporada += " (+%d entrando desde el banco)" % e.ent
+	temporada += ", %d goles, %d asistencias" % [e.goles, e.asistencias]
 	if e.pj > 0:
 		temporada += ", nota %.1f" % e.nota
 	var linea := _etiqueta(temporada, 22, Color(0.85, 0.85, 0.85))
 	linea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(linea)
+	if j.club == Juego.nombre_club:
+		var tt = Juego.tacticas
+		var estado := "Energía: %d%%" % roundi(tt.energia(j))
+		var color_estado: Color = FichaTactica.color_energia(tt.energia(j))
+		if tt.lesionado(j):
+			estado = "Lesionado: vuelve en %d jornada%s" % [tt.lesion(j), "" if tt.lesion(j) == 1 else "s"]
+			color_estado = Color(0.91, 0.3, 0.24)
+		col.add_child(_etiqueta(estado, 24, color_estado))
 	var aviso := _etiqueta(_texto_atributos(j), 18,
 		Color(0.7, 0.7, 0.7))
 	aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
