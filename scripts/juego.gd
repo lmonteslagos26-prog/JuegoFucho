@@ -8,6 +8,9 @@ const RUTA_OPCIONES := "user://opciones.cfg"
 
 ## Todas las ligas, clubes y jugadores están en res://datos/ligas.gd
 const Ligas = preload("res://datos/ligas.gd")
+const Mercado = preload("res://scripts/mercado.gd")
+const Mundo = preload("res://datos/mundo.gd")
+const Eco = preload("res://datos/economia.gd")
 
 ## Liga donde empieza quien crea su propio club (la más baja).
 const LIGA_INICIAL := "division5"
@@ -18,6 +21,7 @@ var liga_id: String = LIGA_INICIAL
 var division: int = 5
 var temporada: int = 1
 var jornada: int = 1
+## Presupuesto de fichajes de tu club (ver datos/economia.gd).
 var dinero: int = 50000
 var puntos: int = 0
 var proximo_rival: String = ""
@@ -35,6 +39,8 @@ var resultados: Array = []
 var resumen_final: Dictionary = {}
 ## Títulos ganados en toda la carrera: {temporada, titulo}
 var palmares: Array = []
+## Mercado de fichajes y dinero de todos los clubes (scripts/mercado.gd).
+var mercado = Mercado.new(self)
 
 # --- Opciones ---
 var musica_activada: bool = true
@@ -57,21 +63,20 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String 
 	dinero = dinero_inicial
 	palmares = []
 	# Carrera nueva: los jugadores vuelven a ser los del archivo de la liga.
-	cambios_jugadores = {}
-	jugadores_nuevos = []
-	retirados = {}
-	_plantillas = {}
-	_limpiar_caches()
-	_empezar_temporada()
+	mercado.nueva_carrera()
+	_crear_mundo()
+	_empezar_temporada(false)
 
 
 ## Deja todo listo para una temporada nueva: tabla, calendario y estadísticas.
-func _empezar_temporada() -> void:
+## Con pretemporada, los clubes de la IA hacen sus fichajes de verano.
+func _empezar_temporada(pretemporada: bool) -> void:
 	jornada = 1
 	puntos = 0
 	resultados = []
 	estadisticas = {}
 	resumen_final = {}
+	mercado.empezar_temporada(pretemporada)
 	_reiniciar_tabla()
 	_sortear_formas()
 	calendario = _crear_calendario(clubes_de_la_liga())
@@ -83,7 +88,13 @@ func _empezar_temporada() -> void:
 ## (Ascensos y descensos llegarán cuando estén las otras ligas.)
 func siguiente_temporada() -> void:
 	temporada += 1
-	_empezar_temporada()
+	_empezar_temporada(true)
+
+
+## Año en que empieza la primera temporada de la carrera (2026-27 → 2026).
+func anio_inicial() -> int:
+	var t := str(liga_actual().get("temporada", ""))
+	return int(t.left(4)) if t.length() >= 4 else 2026
 
 
 ## Todas las ligas (Premier, Championship, ...) en orden.
@@ -116,35 +127,86 @@ func club_actual() -> Dictionary:
 	return buscar_club(nombre_club)
 
 
-# ---------------------------------------------------------------- Plantillas
+# ---------------------------------------------------------------- Jugadores
 
-## Jugadores ya leídos: id_liga -> {nombre del club -> [jugadores]}
-var _plantillas: Dictionary = {}
+## TODOS los jugadores de la carrera: los de las ligas jugables (archivo .csv),
+## los del resto del mundo (datos/mundo.gd) y los libres. id -> jugador:
+## {id, nombre, pos, puesto, edad, media, potencial, atributos: [6 números],
+##  liga, club (dónde juega; los libres tienen "" y ""),
+##  salario (por semana), contrato (temporada en que termina),
+##  transferible, cedido_de / cedido_liga (si está cedido, de qué club es)}
+var jugadores: Dictionary = {}
+## Para dar ids a los jugadores nuevos (canteranos, jugadores de afuera).
+var siguiente_id: int = 1
+var _indice: Dictionary = {}
+var _indice_sucio := true
 
 const NOMBRES_ATRIBUTOS := ["RIT", "TIR", "PAS", "REG", "DEF", "FIS"]
 const NOMBRES_ATRIBUTOS_POR := ["EST", "MAN", "SAQ", "REF", "VEL", "COL"]
 
 
-## Todos los jugadores de un club (22 en la Premier). Cada jugador es:
-## {id, nombre, pos, puesto, edad, media, potencial, atributos: [6 números]}
+## Todos los jugadores de un club (22 en la Premier al empezar).
 func plantilla(id_liga: String, nombre: String) -> Array:
-	if not _plantillas.has(id_liga):
-		_plantillas[id_liga] = _leer_plantillas(liga(id_liga))
-	return _plantillas[id_liga].get(nombre, [])
+	if jugadores.is_empty():
+		_crear_mundo()
+	if _indice_sucio:
+		_reindexar()
+	return _indice.get(id_liga + "|" + nombre, [])
 
 
 func plantilla_de(nombre: String) -> Array:
 	return plantilla(liga_id, nombre)
 
 
-func _leer_plantillas(datos_liga: Dictionary) -> Dictionary:
-	var por_club := {}
+## Jugadores libres (sin club).
+func libres() -> Array:
+	return plantilla("", "")
+
+
+func _reindexar() -> void:
+	_indice = {}
+	for j in jugadores.values():
+		var clave: String = j.liga + "|" + j.club
+		if not _indice.has(clave):
+			_indice[clave] = []
+		_indice[clave].append(j)
+	_indice_sucio = false
+
+
+## Cambia a un jugador de club (o lo deja libre con "" y "").
+func mover_jugador(j: Dictionary, id_liga: String, club: String) -> void:
+	j.liga = id_liga
+	j.club = club
+	_indice_sucio = true
+	_limpiar_caches()
+
+
+## Crea el mundo de una carrera nueva: los jugadores de los archivos de las
+## ligas y los de los clubes de afuera, con sus contratos.
+## "anterior": datos de partidas guardadas con una versión vieja del juego.
+func _crear_mundo(anterior: Dictionary = {}) -> void:
+	jugadores = {}
+	siguiente_id = 1
+	for l in Ligas.LIGAS:
+		for j in _leer_jugadores(l):
+			jugadores[j.id] = j
+	_aplicar_partida_vieja(anterior)
+	mercado.crear_resto_del_mundo()
+	mercado.dar_contratos_iniciales()
+	_indice_sucio = true
+	_limpiar_caches()
+	mercado.fijar_limites()
+
+
+## Jugadores de una liga tal como vienen en su archivo (sin cambios de la carrera).
+func _leer_jugadores(datos_liga: Dictionary) -> Array:
+	var lista := []
 	var ruta := str(datos_liga.get("archivo", ""))
 	if ruta != "":
 		var archivo := FileAccess.open(ruta, FileAccess.READ)
 		if archivo == null:
 			push_error("No se pudo leer " + ruta)
-			return por_club
+			return lista
 		var cabecera := archivo.get_csv_line()
 		while not archivo.eof_reached():
 			var fila := archivo.get_csv_line()
@@ -153,50 +215,78 @@ func _leer_plantillas(datos_liga: Dictionary) -> Dictionary:
 			var j := {}
 			for i in cabecera.size():
 				j[cabecera[i]] = fila[i]
-			var club := str(j.club)
-			if retirados.has(str(j.id)):
-				continue
-			if not por_club.has(club):
-				por_club[club] = []
-			var jugador := {
+			lista.append({
 				"id": str(j.id), "nombre": str(j.nombre), "pos": str(j.posicion),
 				"puesto": str(j.puesto), "edad": int(j.edad), "media": int(j.media),
 				"potencial": int(j.potencial),
 				"atributos": [int(j.ritmo), int(j.tiro), int(j.pase), int(j.regate),
-					int(j.defensa), int(j.fisico)]}
-			# Si el jugador ya evolucionó en esta carrera, se usan sus datos nuevos.
-			var cambio: Dictionary = cambios_jugadores.get(jugador.id, {})
-			if not cambio.is_empty():
-				jugador.edad = int(cambio.edad)
-				jugador.media = int(cambio.media)
-				jugador.potencial = int(cambio.potencial)
-				jugador.atributos = cambio.atributos.map(func(x): return int(x))
-			por_club[club].append(jugador)
-		# Juveniles que subieron de la cantera en esta carrera
-		for n in jugadores_nuevos:
-			if n.liga != datos_liga.id or retirados.has(n.id):
-				continue
-			var jugador: Dictionary = n.duplicate(true)
-			jugador.erase("liga")
-			jugador.erase("club")
-			var cambio: Dictionary = cambios_jugadores.get(jugador.id, {})
-			if not cambio.is_empty():
-				jugador.edad = int(cambio.edad)
-				jugador.media = int(cambio.media)
-				jugador.potencial = int(cambio.potencial)
-				jugador.atributos = cambio.atributos.map(func(x): return int(x))
-			if not por_club.has(n.club):
-				por_club[n.club] = []
-			por_club[n.club].append(jugador)
+					int(j.defensa), int(j.fisico)],
+				"liga": str(datos_liga.id), "club": str(j.club)})
 	else:
 		# Ligas sin archivo: jugadores escritos en ligas.gd como [nombre, pos, media]
+		var n := 0
 		for club in datos_liga.clubes:
-			var lista := []
 			for j in club.get("jugadores", []):
-				lista.append({"id": "", "nombre": j[0], "pos": j[1], "puesto": j[1],
-					"edad": 25, "media": j[2], "potencial": j[2], "atributos": []})
-			por_club[club.nombre] = lista
-	return por_club
+				n += 1
+				lista.append({"id": "%s%04d" % [str(datos_liga.id).left(3).to_upper(), n], "nombre": j[0],
+					"pos": j[1], "puesto": j[1], "edad": 25, "media": j[2], "potencial": j[2],
+					"atributos": [], "liga": str(datos_liga.id), "club": club.nombre})
+	return lista
+
+
+## Partidas guardadas antes del mercado: guardaban solo los cambios.
+func _aplicar_partida_vieja(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	var cambios: Dictionary = d.get("jugadores", {}) if typeof(d.get("jugadores")) == TYPE_DICTIONARY else {}
+	for n in d.get("jugadores_nuevos", []):
+		jugadores[str(n.id)] = {"id": str(n.id), "liga": str(n.liga), "club": str(n.club),
+			"nombre": str(n.nombre), "pos": str(n.pos), "puesto": str(n.puesto),
+			"edad": int(n.edad), "media": int(n.media), "potencial": int(n.potencial),
+			"atributos": n.atributos.map(func(x): return int(x))}
+		siguiente_id += 1
+	for id in cambios:
+		if jugadores.has(id):
+			var c: Dictionary = cambios[id]
+			jugadores[id].edad = int(c.edad)
+			jugadores[id].media = int(c.media)
+			jugadores[id].potencial = int(c.potencial)
+			jugadores[id].atributos = c.atributos.map(func(x): return int(x))
+	for id in d.get("retirados", {}):
+		jugadores.erase(id)
+
+
+## Un jugador nuevo inventado (canterano o de un club de afuera).
+func crear_jugador(pos: String, puesto: String, edad: int, media: int, potencial: int,
+		apellidos: String, id_liga: String, club: String) -> Dictionary:
+	var ajuste: Array = A.ATRIBUTOS_POR_PUESTO.get(puesto, [0, 0, 0, 0, 0, 0])
+	var atributos := []
+	for k in 6:
+		atributos.append(clampi(media + ajuste[k] + randi_range(-4, 4), A.ATRIBUTO_MINIMO, A.ATRIBUTO_MAXIMO))
+	var lista: Array = Mundo.APELLIDOS.get(apellidos, Mundo.APELLIDOS.mix)
+	var j := {"id": "GEN%05d" % siguiente_id, "nombre": "%s %s" % [Mundo.INICIALES.pick_random(), lista.pick_random()],
+		"pos": pos, "puesto": puesto, "edad": edad, "media": media, "potencial": potencial,
+		"atributos": atributos, "liga": id_liga, "club": club, "salario": 0, "contrato": temporada,
+		"transferible": false, "cedido_de": "", "cedido_liga": ""}
+	siguiente_id += 1
+	jugadores[j.id] = j
+	_indice_sucio = true
+	return j
+
+
+## Plantilla de un club tal como viene en el archivo (para elegir club).
+var _plantillas_iniciales: Dictionary = {}
+
+
+func plantilla_inicial(id_liga: String, nombre: String) -> Array:
+	if not _plantillas_iniciales.has(id_liga):
+		var por_club := {}
+		for j in _leer_jugadores(liga(id_liga)):
+			if not por_club.has(j.club):
+				por_club[j.club] = []
+			por_club[j.club].append(j)
+		_plantillas_iniciales[id_liga] = por_club
+	return _plantillas_iniciales[id_liga].get(nombre, [])
 
 
 const FORMACION := {"POR": 1, "DEF": 4, "MED": 3, "DEL": 3}
@@ -204,7 +294,12 @@ const FORMACION := {"POR": 1, "DEF": 4, "MED": 3, "DEL": 3}
 
 ## El mejor 11 de un club (formación 4-3-3, por media). Es el que juega.
 func titulares(nombre: String, id_liga: String = "") -> Array:
-	var todos := plantilla(id_liga if id_liga != "" else liga_id, nombre).duplicate()
+	return once_de(plantilla(id_liga if id_liga != "" else liga_id, nombre))
+
+
+## El mejor 4-3-3 de una lista de jugadores.
+func once_de(lista: Array) -> Array:
+	var todos := lista.duplicate()
 	todos.sort_custom(func(a, b): return a.media > b.media)
 	var once := []
 	var resto := []
@@ -226,7 +321,10 @@ func titulares(nombre: String, id_liga: String = "") -> Array:
 
 ## Media del mejor 11.
 func media_once(nombre: String, id_liga: String = "") -> float:
-	var once := titulares(nombre, id_liga)
+	return media_de_once(titulares(nombre, id_liga))
+
+
+func media_de_once(once: Array) -> float:
 	if once.is_empty():
 		return 70.0
 	var total := 0.0
@@ -296,17 +394,13 @@ func _preparar_proximo_partido() -> void:
 			juegas_de_local = false
 
 
-func premio_victoria() -> int:
-	return int(liga_actual().get("premio_victoria", 5000))
-
-
 # ------------------------------------------------------------------ Partidos
 
 ## Juega la jornada: tu partido y el de todos los demás clubes.
 ## El resultado es simulado (en la Fase 3 del roadmap será un partido jugable).
 func jugar_partido_rapido() -> Dictionary:
 	var resultado := {"rival": proximo_rival, "local": juegas_de_local,
-		"goles_tuyos": 0, "goles_rival": 0, "premio": 0, "goleadores": [],
+		"goles_tuyos": 0, "goles_rival": 0, "goleadores": [], "avisos": [],
 		"descanso": proximo_rival == "", "fin_temporada": false}
 	if temporada_terminada():
 		resultado.fin_temporada = true
@@ -322,18 +416,11 @@ func jugar_partido_rapido() -> Dictionary:
 			resultado.goleadores = r.goleadores_local if soy_local else r.goleadores_visita
 			resultados.append({"jornada": jornada, "rival": proximo_rival, "local": soy_local,
 				"gf": resultado.goles_tuyos, "gc": resultado.goles_rival})
-	if not resultado.descanso:
-		var premio := 0
-		if resultado.goles_tuyos > resultado.goles_rival:
-			premio = premio_victoria()
-		elif resultado.goles_tuyos == resultado.goles_rival:
-			premio = premio_victoria() * 2 / 5
-		else:
-			premio = premio_victoria() / 10
-		dinero += premio
-		resultado.premio = premio
+	# Ya no se cobra por partido: el dinero llega al final de la temporada.
 	puntos = int(tabla.get(nombre_club, {}).get("pts", 0))
 	jornada += 1
+	mercado.despues_de_jornada()
+	resultado.avisos = mercado.avisos.duplicate()
 	if temporada_terminada():
 		_cerrar_temporada()
 		resultado.fin_temporada = true
@@ -518,6 +605,8 @@ func _promedio_liga(tarea: String) -> float:
 func _limpiar_caches() -> void:
 	_cache_promedios.clear()
 	_cache_escala.clear()
+	if mercado:
+		mercado.limpiar_cache()
 
 
 ## Sortea un número de goles con la distribución de Poisson.
@@ -612,17 +701,23 @@ func _poner_notas(nombre: String, once: Array, gf: int, gc: int, jugadas: Array)
 		f.nota_total += clampf(nota, 3.0, 10.0)
 
 
+## Las estadísticas siguen al jugador (por su id) aunque cambie de club.
+func _clave_ficha(club: String, j: Dictionary) -> String:
+	return str(j.id) if str(j.get("id", "")) != "" else "%s|%s" % [club, j.nombre]
+
+
 func _ficha(club: String, j: Dictionary) -> Dictionary:
-	var clave := "%s|%s" % [club, j.nombre]
+	var clave := _clave_ficha(club, j)
 	if not estadisticas.has(clave):
 		estadisticas[clave] = {"club": club, "nombre": j.nombre, "pos": j.pos,
 			"goles": 0, "asistencias": 0, "pj": 0, "nota_total": 0.0}
+	estadisticas[clave].club = club
 	return estadisticas[clave]
 
 
-## Goles, asistencias y nota media de un jugador de tu club.
+## Goles, asistencias y nota media de un jugador en esta temporada.
 func estadistica_jugador(j: Dictionary, club: String = "") -> Dictionary:
-	var f: Dictionary = estadisticas.get("%s|%s" % [club if club != "" else nombre_club, j.nombre], {})
+	var f: Dictionary = estadisticas.get(_clave_ficha(club if club != "" else nombre_club, j), {})
 	var pj := int(f.get("pj", 0))
 	return {"goles": int(f.get("goles", 0)), "asistencias": int(f.get("asistencias", 0)), "pj": pj,
 		"nota": (float(f.get("nota_total", 0.0)) / pj) if pj > 0 else 0.0}
@@ -731,15 +826,6 @@ func _anotar_partido(local: String, visita: String, gl: int, gv: int) -> void:
 ## suben o bajan de media y de potencial según su edad, sus minutos, su
 ## rendimiento y el nivel de la liga. Los números están en datos/ajustes.gd.
 
-## Cambios de cada jugador respecto del archivo de la liga:
-## id -> {edad, media, potencial, atributos}. Se guarda con la partida.
-var cambios_jugadores: Dictionary = {}
-## Juveniles que subieron de la cantera: {id, liga, club, nombre, pos, ...}
-var jugadores_nuevos: Array = []
-## Jugadores retirados (id -> temporada en que se retiró).
-var retirados: Dictionary = {}
-
-
 ## Da a cada jugador de la liga su forma oculta para esta temporada.
 func _sortear_formas() -> void:
 	formas = {}
@@ -794,95 +880,151 @@ func _rendimientos() -> Dictionary:
 	return resultado
 
 
-## Hace evolucionar a todos los jugadores de la liga. Devuelve los cambios
-## de los jugadores (para el resumen de la temporada).
+## Hace evolucionar a todos los jugadores del mundo. Los de tu liga según
+## lo que hicieron en los partidos; el resto (afuera, cedidos, libres) según
+## lo que se estima que jugaron. Devuelve los cambios de los jugadores de
+## tu liga (para el resumen de la temporada).
 func _evolucionar_liga() -> Array:
 	var nivel := int(liga_actual().get("nivel", 1))
-	var factor: float = A.NIVELES_LIGA.get(nivel, {"factor": 0.15}).factor
-	var techo := media_de_la_liga() + A.MARGEN_TECHO
+	var datos_nivel: Dictionary = A.NIVELES_LIGA.get(nivel, {"factor": 0.15, "media": 50.0})
+	var factor: float = datos_nivel.factor
+	var techo := minf(media_de_la_liga(), datos_nivel.media) + A.MARGEN_TECHO
 	var rendimientos := _rendimientos()
 	var partidos := 0
-	if tabla.has(nombre_club):
-		partidos = int(tabla[nombre_club].pj)
 	for f in tabla.values():
 		partidos = maxi(partidos, int(f.pj))
 	partidos = maxi(1, partidos)
 	var cambios := []
-	for club in liga_actual().clubes:
-		for j in plantilla_de(club.nombre):
-			if j.id == "":
-				continue
-			var e := estadistica_jugador(j, club.nombre)
+	var hechos := {}
+	for club in clubes_de_la_liga():
+		for j in plantilla_de(club):
+			var e := estadistica_jugador(j, club)
 			var antes := {"media": j.media, "potencial": j.potencial}
 			_evolucionar_jugador(j, float(e.pj) / partidos, rendimientos.get(j.id, 0.0), factor, techo)
-			cambios_jugadores[j.id] = {"edad": j.edad, "media": j.media,
-				"potencial": j.potencial, "atributos": j.atributos.duplicate()}
-			cambios.append({"club": club.nombre, "nombre": j.nombre, "pos": j.pos, "edad": j.edad,
+			hechos[j.id] = true
+			cambios.append({"club": club, "nombre": j.nombre, "pos": j.pos, "edad": j.edad,
 				"media_antes": antes.media, "media": j.media,
 				"potencial_antes": antes.potencial, "potencial": j.potencial,
 				"rendimiento": snappedf(rendimientos.get(j.id, 0.0), 0.1), "pj": e.pj})
-	_retiros_y_cantera()
+	for j in jugadores.values():
+		if hechos.has(j.id):
+			continue
+		var d := _evolucion_estimada(j)
+		_evolucionar_jugador(j, d[0], d[1], d[2], d[3])
+	_retiros()
+	_normalizar_nivel(datos_nivel.media)
 	_limpiar_caches()
 	return cambios
 
 
-## Retiros y cantera: los veteranos se retiran y por cada uno sube un juvenil
-## del mismo puesto. Así las plantillas no envejecen para siempre.
-## Lo que pasó queda en "ultimos_retiros" y "ultimos_canteranos".
+## Las medias son relativas (como en los juegos de cada año): si la liga
+## quedó por encima de su media normal, todos los jugadores del mundo bajan
+## una parte de ese exceso. Así, después de muchas temporadas, un 90 sigue
+## siendo un crack y no hay 95 en todos los equipos.
+func _normalizar_nivel(media_normal: float) -> void:
+	_limpiar_caches()
+	var exceso := media_de_la_liga() - media_normal
+	if exceso <= 0.0:
+		return
+	var bajada := exceso * Eco.NORMALIZAR_EXCESO
+	for j in jugadores.values():
+		var antes: int = j.media
+		j.media = clampi(_redondear(j.media - bajada), A.MEDIA_MINIMA, A.MEDIA_MAXIMA)
+		j.potencial = maxi(j.media, clampi(_redondear(j.potencial - bajada), A.MEDIA_MINIMA, A.MEDIA_MAXIMA))
+		_ajustar_atributos(j, j.media - antes, 25)
+
+
+## Minutos, rendimiento, factor y techo de un jugador cuyos partidos no se
+## juegan (clubes de afuera, otras ligas, libres).
+func _evolucion_estimada(j: Dictionary) -> Array:
+	if str(j.club) == "":
+		return [0.0, 0.0, 0.3, 70.0]
+	var z := randfn(0.0, 0.8)
+	var info: Dictionary = mercado.info_club(j.club)
+	if info.exterior:
+		var liga_ext: Dictionary = mercado.liga_exterior(info.liga)
+		var minutos := 0.8 if (str(j.get("cedido_de", "")) != "" or j.media >= info.nivel - 4) else 0.45
+		return [minutos, z, float(liga_ext.factor), info.nivel + 10.0]
+	var nivel := int(liga(info.liga).get("nivel", 1))
+	var titular: bool = titulares(j.club, info.liga).has(j)
+	var datos_nivel: Dictionary = A.NIVELES_LIGA.get(nivel, {"factor": 0.15, "media": 50.0})
+	return [0.85 if titular else 0.25, z, float(datos_nivel.factor),
+		minf(info.nivel, datos_nivel.media) + A.MARGEN_TECHO]
+
+
+## Retiros: los veteranos (de cualquier club o libres) cuelgan las botas.
+## Los de tu liga quedan en "ultimos_retiros". Los juveniles suben después,
+## en Juego.subir_canteranos (lo llama el mercado al cerrar la temporada).
 var ultimos_retiros: Array = []
 var ultimos_canteranos: Array = []
 
 
-func _retiros_y_cantera() -> void:
+func _retiros() -> void:
 	ultimos_retiros = []
 	ultimos_canteranos = []
-	for club in liga_actual().clubes:
-		var lista: Array = plantilla_de(club.nombre)
-		var nivel_club := media_once(club.nombre)
-		for i in range(lista.size() - 1, -1, -1):
-			var j: Dictionary = lista[i]
-			var prob: float = A.PROB_RETIRO.get(j.edad, A.PROB_RETIRO_MAXIMA if j.edad > 37 else 0.0)
-			if j.id == "" or randf() >= prob:
-				continue
-			retirados[j.id] = temporada
-			ultimos_retiros.append({"club": club.nombre, "nombre": j.nombre, "pos": j.pos,
+	var de_mi_liga := {}
+	for club in clubes_de_la_liga():
+		de_mi_liga[club] = true
+	for j in jugadores.values().duplicate():
+		var prob: float = A.PROB_RETIRO.get(j.edad, A.PROB_RETIRO_MAXIMA if j.edad > 37 else 0.0)
+		if randf() >= prob:
+			continue
+		var club := str(j.club)
+		if str(j.get("cedido_de", "")) != "":
+			club = str(j.cedido_de)
+		if de_mi_liga.has(club) and j.liga in [liga_id, str(j.get("cedido_liga", ""))]:
+			ultimos_retiros.append({"club": club, "nombre": j.nombre, "pos": j.pos,
 				"edad": j.edad, "media": j.media})
-			var nuevo := _crear_canterano(club.nombre, j.pos, j.puesto, nivel_club)
-			lista[i] = nuevo
-			ultimos_canteranos.append({"club": club.nombre, "nombre": nuevo.nombre, "pos": nuevo.pos,
-				"edad": nuevo.edad, "media": nuevo.media, "potencial": nuevo.potencial})
+		jugadores.erase(j.id)
+	_indice_sucio = true
 
 
-const NOMBRES_CANTERA := ["A.", "B.", "C.", "D.", "E.", "F.", "G.", "H.", "J.", "K.", "L.",
-	"M.", "N.", "O.", "P.", "R.", "S.", "T.", "W."]
-const APELLIDOS_CANTERA := ["Ashford", "Bramley", "Calloway", "Dunmore", "Ellery", "Fenwick",
-	"Garside", "Hartwell", "Ingleby", "Jessop", "Kettering", "Lumley", "Marlowe", "Netherby",
-	"Oakridge", "Pembury", "Quarrie", "Rowntree", "Stainton", "Thackery", "Underhill", "Varley",
-	"Whitmore", "Yardley", "Abbots", "Birtles", "Cobbold", "Dearden", "Eastwick", "Farrow",
-	"Gosling", "Hebden", "Iveson", "Jowett", "Kirkham", "Lindley", "Moxon", "Nuttall", "Ormsby",
-	"Prentice", "Ramsden", "Sowerby", "Tetley", "Uttley", "Waddington", "Brannigan", "Okafor",
-	"Mensah", "Adeyemi", "Boateng", "Achterberg", "Moreau", "Delacroix", "Santoro", "Ferreira",
-	"Kowalczyk", "Lindqvist", "Haaland-Berg", "O'Rourke", "McCallister"]
+## Cantera: cada club sube al menos un juvenil por año, y más si le faltan
+## jugadores (hasta tener PLANTILLA_MINIMA, máximo 4). Del puesto donde
+## tiene menos gente. Devuelve los que subieron.
+func subir_canteranos(id_liga: String, club: String) -> Array:
+	var lista := plantilla(id_liga, club)
+	var nivel_club := media_once(club, id_liga) if not lista.is_empty() else 60.0
+	var cuantos := {}
+	for j in lista:
+		cuantos[j.pos] = int(cuantos.get(j.pos, 0)) + 1
+	var minimo: Dictionary = Eco.MINIMO_POR_PUESTO
+	var n := clampi(Eco.PLANTILLA_MINIMA - lista.size(), 1, Eco.CANTERA_MAXIMA)
+	var nuevos := []
+	for i in n:
+		var pos := "MED"
+		var falta := -99.0
+		for p in minimo:
+			var f: float = minimo[p] - int(cuantos.get(p, 0)) + randf() * 0.5
+			if f > falta:
+				falta = f
+				pos = p
+		cuantos[pos] = int(cuantos.get(pos, 0)) + 1
+		var j := _crear_canterano(id_liga, club, pos, nivel_club)
+		nuevos.append({"club": club, "nombre": j.nombre, "pos": j.pos, "edad": j.edad,
+			"media": j.media, "potencial": j.potencial})
+		if id_liga == liga_id:
+			ultimos_canteranos.append(nuevos[-1])
+	return nuevos
 
 
-func _crear_canterano(club: String, pos: String, puesto: String, nivel_club: float) -> Dictionary:
+const PUESTOS_POR_POSICION := {"POR": ["POR"], "DEF": ["LD", "LI", "DFC", "DFC"],
+	"MED": ["MCD", "MC", "MCO"], "DEL": ["ED", "EI", "DC"]}
+
+
+func _crear_canterano(id_liga: String, club: String, pos: String, nivel_club: float) -> Dictionary:
 	var rango: Array = A.CANTERA_MEDIA_BAJO_CLUB
 	var media := clampi(roundi(nivel_club - randf_range(rango[0], rango[1])), A.MEDIA_MINIMA, 85)
 	var extra: Array = A.CANTERA_POTENCIAL_EXTRA
 	var potencial := clampi(roundi(media + randf_range(extra[0], extra[1])), media, 94)
-	var ajuste: Array = A.ATRIBUTOS_POR_PUESTO.get(puesto, [0, 0, 0, 0, 0, 0])
-	var atributos := []
-	for k in 6:
-		atributos.append(clampi(media + ajuste[k] + randi_range(-4, 4), A.ATRIBUTO_MINIMO, A.ATRIBUTO_MAXIMO))
-	var id := "CAN%05d" % (jugadores_nuevos.size() + 1)
-	var nombre := "%s %s" % [NOMBRES_CANTERA.pick_random(), APELLIDOS_CANTERA.pick_random()]
-	var jugador := {"id": id, "nombre": nombre, "pos": pos, "puesto": puesto,
-		"edad": randi_range(17, 19), "media": media, "potencial": potencial, "atributos": atributos}
-	var guardado := jugador.duplicate(true)
-	guardado["liga"] = liga_id
-	guardado["club"] = club
-	jugadores_nuevos.append(guardado)
-	return jugador
+	var j := crear_jugador(pos, PUESTOS_POR_POSICION[pos].pick_random(), randi_range(17, 19),
+		media, potencial, "en", id_liga, club)
+	j.id = "CAN" + str(j.id).substr(3)
+	jugadores.erase("GEN" + str(j.id).substr(3))
+	jugadores[j.id] = j
+	j.salario = mercado.redondear_sueldo(mercado.sueldo_base(j, club) * 0.8)
+	j.contrato = temporada + 3
+	return j
 
 
 ## Si una subida pasa del techo de la liga, lo que sobra cuenta poco.
@@ -985,9 +1127,6 @@ func _cerrar_temporada() -> void:
 	if pos == 1:
 		titulos.append(str(liga_actual().nombre))
 		palmares.append({"temporada": temporada, "titulo": str(liga_actual().nombre)})
-	# Premio por posición final: el campeón cobra 20 victorias, el último 1.
-	var premio_final := premio_victoria() * maxi(1, roundi(20.0 * (total - pos + 1) / total))
-	dinero += premio_final
 	var mejor_victoria := {}
 	for r in resultados:
 		if r.gf > r.gc and (mejor_victoria.is_empty() or r.gf - r.gc > mejor_victoria.gf - mejor_victoria.gc):
@@ -1002,7 +1141,6 @@ func _cerrar_temporada() -> void:
 		"titulos": titulos,
 		"objetivo": texto_objetivo(),
 		"objetivo_cumplido": pos <= puestos_objetivo(),
-		"premio_final": premio_final,
 		"mejor_victoria": mejor_victoria,
 		"mejores_jugadores": mejores_jugadores(3),
 		"goleadores_club": goleadores(nombre_club, 3),
@@ -1018,7 +1156,18 @@ func _cerrar_temporada() -> void:
 	revelaciones.sort_custom(func(a, b): return a.potencial - a.potencial_antes > b.potencial - b.potencial_antes)
 	resumen_final["revelaciones"] = revelaciones.slice(0, 5)
 	resumen_final["retiros"] = ultimos_retiros.filter(func(c): return c.club == nombre_club)
+	# Mercado: vuelven los cedidos, terminan contratos, sube la cantera y la
+	# directiva da el presupuesto para la próxima temporada.
+	var dinero_antes := dinero
+	var cierre: Dictionary = mercado.fin_de_temporada(filas)
 	resumen_final["canteranos"] = ultimos_canteranos.filter(func(c): return c.club == nombre_club)
+	resumen_final["presupuesto"] = cierre.presupuesto
+	resumen_final["premio_final"] = dinero - dinero_antes
+	resumen_final["dinero_total"] = dinero
+	resumen_final["gastado"] = int(mercado.balance.gastado)
+	resumen_final["ingresado"] = int(mercado.balance.ingresado)
+	for k in ["vuelven", "se_van", "fichajes_liga", "tus_fichajes", "tus_ventas"]:
+		resumen_final[k] = cierre[k]
 
 
 func nombre_division() -> String:
@@ -1027,6 +1176,19 @@ func nombre_division() -> String:
 
 func dinero_con_formato() -> String:
 	return formatear_dinero(dinero)
+
+
+## Dinero en corto: "$ 45 M", "$ 2,5 M", "$ 850 mil".
+func dinero_corto(cantidad: int) -> String:
+	var signo := "-" if cantidad < 0 else ""
+	var x := absi(cantidad)
+	if x >= 1_000_000:
+		var m := x / 1_000_000.0
+		var texto := ("%.1f" % m).replace(".0", "") if m < 100 else str(roundi(m))
+		return "%s$ %s M" % [signo, texto.replace(".", ",")]
+	if x >= 1000:
+		return "%s$ %d mil" % [signo, roundi(x / 1000.0)]
+	return "%s$ %d" % [signo, x]
 
 
 ## Convierte 50000 en "$ 50.000"
@@ -1056,14 +1218,15 @@ func guardar_partida() -> void:
 		"resultados": resultados,
 		"resumen_final": resumen_final,
 		"palmares": palmares,
-		"jugadores": cambios_jugadores,
-		"jugadores_nuevos": jugadores_nuevos,
-		"retirados": retirados,
 		"formas": formas,
+		"version": 2,
+		"mundo": jugadores,
+		"siguiente_id": siguiente_id,
+		"mercado": mercado.guardar(),
 	}
 	var archivo := FileAccess.open(RUTA_PARTIDA, FileAccess.WRITE)
 	if archivo:
-		archivo.store_string(JSON.stringify(datos, "\t"))
+		archivo.store_string(JSON.stringify(datos))
 
 
 func cargar_partida() -> bool:
@@ -1104,26 +1267,58 @@ func cargar_partida() -> bool:
 			"gf": int(r.gf), "gc": int(r.gc)})
 	resumen_final = datos.get("resumen_final", {}) if typeof(datos.get("resumen_final")) == TYPE_DICTIONARY else {}
 	palmares = datos.get("palmares", []) if typeof(datos.get("palmares")) == TYPE_ARRAY else []
-	cambios_jugadores = datos.get("jugadores", {}) if typeof(datos.get("jugadores")) == TYPE_DICTIONARY else {}
-	jugadores_nuevos = []
-	for n in datos.get("jugadores_nuevos", []):
-		jugadores_nuevos.append({"id": str(n.id), "liga": str(n.liga), "club": str(n.club),
-			"nombre": str(n.nombre), "pos": str(n.pos), "puesto": str(n.puesto),
-			"edad": int(n.edad), "media": int(n.media), "potencial": int(n.potencial),
-			"atributos": n.atributos.map(func(x): return int(x))})
-	retirados = datos.get("retirados", {}) if typeof(datos.get("retirados")) == TYPE_DICTIONARY else {}
+	_cargar_mundo(datos)
 	formas = {}
 	var fo = datos.get("formas", {})
 	if typeof(fo) == TYPE_DICTIONARY:
 		for id in fo:
 			formas[id] = float(fo[id])
-	_plantillas = {}
 	_limpiar_caches()
 	# Partidas guardadas antes del calendario: se arma uno nuevo.
 	if tabla.is_empty() or not tabla.has(nombre_club) or calendario.is_empty():
-		_empezar_temporada()
+		_empezar_temporada(false)
 	_preparar_proximo_partido()
 	return true
+
+
+## Los jugadores de la partida. Las partidas de antes del mercado no los
+## tenían todos: se arma el mundo desde los archivos y se aplican sus cambios.
+func _cargar_mundo(datos: Dictionary) -> void:
+	var mundo = datos.get("mundo", null)
+	if typeof(mundo) != TYPE_DICTIONARY or mundo.is_empty():
+		_crear_mundo(datos)
+		mercado.cargar({})
+		_convertir_estadisticas_viejas()
+		return
+	jugadores = {}
+	for id in mundo:
+		var j: Dictionary = mundo[id]
+		for k in ["edad", "media", "potencial", "salario", "contrato"]:
+			j[k] = int(j.get(k, 0))
+		for k in ["liga", "club", "cedido_de", "cedido_liga", "nombre", "pos", "puesto", "id"]:
+			j[k] = str(j.get(k, ""))
+		j.atributos = j.get("atributos", []).map(func(x): return int(x))
+		j.transferible = bool(j.get("transferible", false))
+		for k in ["libre_desde", "llegada"]:
+			if j.has(k):
+				j[k] = int(j[k])
+		jugadores[str(id)] = j
+	siguiente_id = int(datos.get("siguiente_id", jugadores.size() + 1))
+	_indice_sucio = true
+	mercado.cargar(datos.get("mercado", {}))
+
+
+## Antes las estadísticas iban por "club|nombre"; ahora por el id del jugador.
+func _convertir_estadisticas_viejas() -> void:
+	var nuevas := {}
+	for clave in estadisticas:
+		var f: Dictionary = estadisticas[clave]
+		var nueva: String = clave
+		for j in plantilla(liga_id, f.club):
+			if j.nombre == f.nombre:
+				nueva = j.id
+		nuevas[nueva] = f
+	estadisticas = nuevas
 
 
 func guardar_opciones() -> void:

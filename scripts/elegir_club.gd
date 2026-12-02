@@ -83,11 +83,11 @@ func _crear_tarjeta(club: Dictionary, id_liga: String) -> Control:
 	datos.add_child(descripcion)
 
 	var info := Label.new()
-	var texto_info := "Dinero: %s  ·  Dificultad: %s" % [
-		Juego.formatear_dinero(club.dinero), Juego.texto_dificultad(club.dificultad)]
-	var jugadores := Juego.plantilla(id_liga, club.nombre)
+	var texto_info := "Presupuesto: %s  ·  Dificultad: %s" % [
+		Juego.dinero_corto(club.dinero), Juego.texto_dificultad(club.dificultad)]
+	var jugadores := Juego.plantilla_inicial(id_liga, club.nombre)
 	if not jugadores.is_empty():
-		texto_info += "  ·  Media: %d" % roundi(Juego.media_once(club.nombre, id_liga))
+		texto_info += "  ·  Media: %d" % roundi(Juego.media_de_once(Juego.once_de(jugadores)))
 	info.text = texto_info
 	info.add_theme_font_size_override("font_size", 21)
 	info.add_theme_color_override("font_color", DORADO)
