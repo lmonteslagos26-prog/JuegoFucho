@@ -90,6 +90,36 @@ func _armar(r: Dictionary) -> void:
 				DORADO if j.club == Juego.nombre_club else Color.WHITE)
 			i += 1
 
+	# Cómo cambiaron tus jugadores (media y potencial)
+	var evolucion: Array = r.get("evolucion", []).filter(func(c):
+		return int(c.media) != int(c.media_antes) or int(c.potencial) != int(c.potencial_antes))
+	if not evolucion.is_empty():
+		evolucion.sort_custom(func(a, b):
+			return int(a.media) - int(a.media_antes) + int(a.potencial) - int(a.potencial_antes) \
+				> int(b.media) - int(b.media_antes) + int(b.potencial) - int(b.potencial_antes))
+		tarjeta = _tarjeta(c, "EVOLUCIÓN DE TU PLANTILLA")
+		_texto(tarjeta, "Media y potencial cambian por edad, minutos y rendimiento.", 18, Color(0.75, 0.75, 0.75))
+		for e in evolucion:
+			var dm := int(e.media) - int(e.media_antes)
+			var dp := int(e.potencial) - int(e.potencial_antes)
+			var linea := "%s (%s, %d años)  ·  media %d→%d  ·  potencial %d→%d" % [
+				e.nombre, e.pos, int(e.edad), int(e.media_antes), int(e.media),
+				int(e.potencial_antes), int(e.potencial)]
+			_texto(tarjeta, linea, 20, VERDE if dm + dp > 0 else (ROJO if dm + dp < 0 else Color.WHITE))
+	if not r.get("revelaciones", []).is_empty():
+		tarjeta = _tarjeta(c, "REVELACIONES DE LA LIGA (POTENCIAL)")
+		for e in r.revelaciones:
+			_texto(tarjeta, "%s (%s, %d años)  ·  potencial %d→%d" % [e.nombre, e.club, int(e.edad),
+				int(e.potencial_antes), int(e.potencial)], 20,
+				DORADO if e.club == Juego.nombre_club else Color.WHITE)
+	if not r.get("retiros", []).is_empty() or not r.get("canteranos", []).is_empty():
+		tarjeta = _tarjeta(c, "RETIROS Y CANTERA")
+		for e in r.get("retiros", []):
+			_texto(tarjeta, "Se retira: %s (%s, %d años, media %d)" % [e.nombre, e.pos, int(e.edad), int(e.media)], 20)
+		for e in r.get("canteranos", []):
+			_texto(tarjeta, "Sube de la cantera: %s (%s, %d años)  ·  media %d, potencial %d" % [
+				e.nombre, e.pos, int(e.edad), int(e.media), int(e.potencial)], 20, VERDE)
+
 	# Palmarés de toda la carrera
 	if not Juego.palmares.is_empty():
 		tarjeta = _tarjeta(c, "TUS TÍTULOS")
