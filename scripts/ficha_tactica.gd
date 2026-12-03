@@ -4,8 +4,6 @@ extends Control
 ## un toque la elige, tocar otra las cambia, tocarla de nuevo abre su carta.
 ## Funciona con el dedo (el teléfono convierte el toque en clic).
 
-const ANCHO := 124.0
-const ALTO := 112.0
 const DORADO := Color(0.961, 0.773, 0.259)
 
 ## {tipo: "lugar" o "banco", i (lugar 0-10), id, j (jugador o {}), rol,
@@ -15,9 +13,10 @@ var control  # scripts/pantalla_tacticas.gd
 var _presion := Vector2.INF
 
 
+## El tamaño lo pone quien la contiene (la cancha o el banco); el dibujo
+## se adapta a ese tamaño.
 func _init() -> void:
-	custom_minimum_size = Vector2(ANCHO, ALTO)
-	size = Vector2(ANCHO, ALTO)
+	size = Vector2(80, 80)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
@@ -41,19 +40,28 @@ static func apellido(nombre: String) -> String:
 	return a if a.length() <= 11 else a.left(10) + "."
 
 
+## Escribe el texto centrado, achicando la letra hasta que quepa en el ancho.
+func _texto_que_quepa(fuente: Font, texto: String, y: float, tam: int, color: Color) -> void:
+	var ancho := size.x - 6.0
+	while tam > 9 and fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x > ancho:
+		tam -= 1
+	draw_string(fuente, Vector2(3, y), texto, HORIZONTAL_ALIGNMENT_CENTER, ancho, tam, color)
+
+
 func _draw() -> void:
 	var fuente := get_theme_default_font()
 	var r := Rect2(Vector2.ZERO, size)
 	var j: Dictionary = datos.get("j", {})
 	var estilo := StyleBoxFlat.new()
-	estilo.set_corner_radius_all(14)
+	var h := size.y
+	estilo.set_corner_radius_all(int(minf(size.x, h) * 0.14))
 	if j.is_empty():
 		estilo.bg_color = Color(0, 0, 0, 0.35)
 		estilo.border_color = Color(1, 1, 1, 0.5)
 		estilo.set_border_width_all(2)
 		draw_style_box(estilo, r)
-		draw_string(fuente, Vector2(0, 52), str(datos.get("rol", "")), HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color(1, 1, 1, 0.8))
-		draw_string(fuente, Vector2(0, 80), "Vacío", HORIZONTAL_ALIGNMENT_CENTER, size.x, 18, Color(1, 1, 1, 0.6))
+		draw_string(fuente, Vector2(0, h * 0.45), str(datos.get("rol", "")), HORIZONTAL_ALIGNMENT_CENTER, size.x, int(h * 0.24), Color(1, 1, 1, 0.8))
+		draw_string(fuente, Vector2(0, h * 0.75), "Vacío", HORIZONTAL_ALIGNMENT_CENTER, size.x, int(h * 0.18), Color(1, 1, 1, 0.6))
 		return
 	var media: int = j.media
 	var base := Color("#C9A227") if media >= 80 else (Color("#A8B0B8") if media >= 70 else Color("#A0673A"))
@@ -64,7 +72,7 @@ func _draw() -> void:
 	if datos.get("elegida", false):
 		var brillo := StyleBoxFlat.new()
 		brillo.bg_color = Color(DORADO, 0.18)
-		brillo.set_corner_radius_all(14)
+		brillo.set_corner_radius_all(int(minf(size.x, h) * 0.14))
 		draw_style_box(brillo, r)
 
 	var pen: float = datos.get("pen", 0.0)
@@ -80,18 +88,19 @@ func _draw() -> void:
 		else:
 			color_rol = Color(0.91, 0.3, 0.24)
 			color_valor = Color(0.91, 0.3, 0.24)
-	draw_string(fuente, Vector2(10, 42), str(valor), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, color_valor)
-	draw_string(fuente, Vector2(0, 30), str(datos.get("rol", j.puesto)), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 20, color_rol)
+	var m := maxf(4.0, size.x * 0.07)
+	draw_string(fuente, Vector2(m, h * 0.4), str(valor), HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.34), color_valor)
+	draw_string(fuente, Vector2(0, h * 0.28), str(datos.get("rol", j.puesto)), HORIZONTAL_ALIGNMENT_RIGHT, size.x - m, int(h * 0.19), color_rol)
 	if datos.tipo == "lugar" and pen > 0.0:
-		draw_string(fuente, Vector2(0, 50), str(j.puesto), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 10, 15, Color(1, 1, 1, 0.55))
-	draw_string(fuente, Vector2(4, 74), apellido(str(j.nombre)), HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, 19, Color.WHITE)
+		draw_string(fuente, Vector2(0, h * 0.45), str(j.puesto), HORIZONTAL_ALIGNMENT_RIGHT, size.x - m, int(h * 0.14), Color(1, 1, 1, 0.55))
+	_texto_que_quepa(fuente, apellido(str(j.nombre)), h * 0.68, int(h * 0.18), Color.WHITE)
 
 	var lesion: int = datos.get("lesion", 0)
 	if lesion > 0:
-		draw_string(fuente, Vector2(0, 102), "✚ Lesión %d j." % lesion, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(0.91, 0.3, 0.24))
+		_texto_que_quepa(fuente, "✚ Lesión %d j." % lesion, h * 0.9, int(h * 0.15), Color(0.91, 0.3, 0.24))
 		return
 	var e: float = datos.get("energia", 100.0)
-	var barra := Rect2(12, 88, size.x - 24, 12)
+	var barra := Rect2(size.x * 0.1, h * 0.78, size.x * 0.8, maxf(5.0, h * 0.1))
 	draw_rect(barra, Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(barra.position, Vector2(barra.size.x * clampf(e / 100.0, 0.0, 1.0), barra.size.y)), color_energia(e))
 
@@ -103,6 +112,7 @@ func _get_drag_data(_en: Vector2) -> Variant:
 	vista.datos = datos.duplicate()
 	vista.datos["elegida"] = true
 	vista.modulate = Color(1, 1, 1, 0.85)
+	vista.size = size
 	vista.position = -vista.size / 2.0
 	var contenedor := Control.new()
 	contenedor.add_child(vista)

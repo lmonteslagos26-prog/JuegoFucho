@@ -1,6 +1,7 @@
 extends Control
 ## El "hub" del mánager: la pantalla central de tu carrera.
-## Arriba ves tu club, abajo una barra para moverte entre secciones.
+## En Inicio, arriba ves tu club y tu dinero (en las demás secciones no, para
+## dejar más espacio); abajo una barra para moverte entre secciones.
 ## Secciones: "Inicio", "Plantilla" (tácticas), "Entrenar" (instalaciones y
 ## lista de jugadores), "Fichajes" y "Tabla".
 
@@ -88,15 +89,26 @@ func _actualizar_datos() -> void:
 func _al_elegir_seccion(nombre: String) -> void:
 	_seccion_actual = nombre
 	pagina_inicio.visible = nombre == "Inicio"
-	pagina_otra.visible = nombre != "Inicio"
+	pagina_otra.visible = nombre != "Inicio" and nombre != "Plantilla"
+	%PaginaPlantilla.visible = nombre == "Plantilla"
+	%BarraSuperior.visible = nombre == "Inicio"
+	# Sin la barra de arriba, se deja espacio para la hora/notch del teléfono.
+	var contenido: MarginContainer = $Columna/Contenido
+	var justo := nombre == "Plantilla"
+	contenido.add_theme_constant_override("margin_top", 32 if nombre == "Inicio" else 48)
+	for lado in ["margin_left", "margin_right", "margin_bottom"]:
+		contenido.add_theme_constant_override(lado, 10 if justo else 32)
+	for hijo in %PaginaPlantilla.get_children():
+		hijo.queue_free()
 	if nombre == "Inicio":
+		return
+	if nombre == "Plantilla":
+		_mostrar_plantilla()
 		return
 	%TituloSeccion.text = nombre
 	for hijo in %ListaSeccion.get_children():
 		hijo.queue_free()
 	match nombre:
-		"Plantilla":
-			_mostrar_plantilla()
 		"Tabla":
 			_mostrar_tabla()
 		"Fichajes":
@@ -133,12 +145,12 @@ func _fila(textos: Array, anchos: Array, resaltar: bool = false, tam: int = 22) 
 
 
 func _mostrar_plantilla() -> void:
-	var jugadores := Juego.plantilla_de(Juego.nombre_club)
-	if jugadores.is_empty():
+	if Juego.plantilla_de(Juego.nombre_club).is_empty():
+		pagina_otra.visible = true
+		%TituloSeccion.text = "Plantilla"
 		%TextoSeccion.text = "Tu club todavía no tiene jugadores. Pronto podrás ficharlos."
 		return
-	%TextoSeccion.text = "Tu formación, tu 11 y cómo juegan. La lista completa (país, edad, media y potencial) está en Entrenar."
-	tacticas_ui.mostrar(%ListaSeccion)
+	tacticas_ui.mostrar(%PaginaPlantilla)
 
 
 ## Carta del jugador, estilo cromo: media, puesto, atributos y su temporada.
