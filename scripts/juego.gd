@@ -603,6 +603,7 @@ func jugar_partido_rapido() -> Dictionary:
 	puntos = int(tabla.get(nombre_club, {}).get("pts", 0))
 	resultado.avisos = temp.avisos.duplicate() + tacticas.avisos.duplicate() + _avisos_mercado
 	_avisos_mercado = []
+	partido_jugado = {}
 	if temporada_terminada():
 		_cerrar_temporada()
 		resultado.fin_temporada = true
@@ -683,11 +684,25 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 	var xv := _goles_esperados(eq_visita, eq_local, false, ref, neutral)
 	var gl := comunes + _poisson(maxf(0.05, xl - A.GOLES_COMPARTIDOS))
 	var gv := comunes + _poisson(maxf(0.05, xv - A.GOLES_COMPARTIDOS))
+	# Tu partido jugado en la pantalla de partido: el marcador sale de ahí.
+	var forzado := {}
+	if not partido_jugado.is_empty() and nombre_club in [local, visita] \
+			and str(partido_jugado.rival) in [local, visita]:
+		forzado = partido_jugado
+		partido_jugado = {}
+		var soy_local := local == nombre_club
+		gl = int(forzado.goles_tuyos) if soy_local else int(forzado.goles_rival)
+		gv = int(forzado.goles_rival) if soy_local else int(forzado.goles_tuyos)
 	if ctx.has("tabla"):
 		_anotar_partido(local, visita, gl, gv, ctx.tabla)
 	_stats = ctx.get("stats", estadisticas)
 	var jugadas_local := _repartir_goles(local, eq_local.jugaron, gl)
 	var jugadas_visita := _repartir_goles(visita, eq_visita.jugaron, gv)
+	if not forzado.is_empty():
+		if local == nombre_club:
+			jugadas_local = _goles_jugados(local, eq_local.jugaron, forzado.jugadas)
+		else:
+			jugadas_visita = _goles_jugados(visita, eq_visita.jugaron, forzado.jugadas)
 	_poner_notas(local, eq_local.jugaron, gl, gv, jugadas_local)
 	_poner_notas(visita, eq_visita.jugaron, gv, gl, jugadas_visita)
 	_stats = estadisticas
@@ -697,6 +712,53 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 		"local": local, "visita": visita, "ref": ref, "neutral": neutral, "stats": ctx.get("stats", estadisticas),
 		"goleadores_local": jugadas_local.map(func(x): return x.goleador),
 		"goleadores_visita": jugadas_visita.map(func(x): return x.goleador)}
+
+
+## Tu partido jugado en la pantalla de partido (scripts/partido.gd), que
+## se usa en el próximo jugar() de tu club: {rival, goles_tuyos, goles_rival,
+## jugadas: [{goleador: id, asistente: id}]} (id vacío = lo decide el sorteo).
+var partido_jugado: Dictionary = {}
+
+
+## Lo que necesita la pantalla de partido antes de jugarlo: los dos equipos
+## (con su plan, puestos y energía) y los goles esperados de cada uno.
+func preparar_partido() -> Dictionary:
+	var p := proximo_partido()
+	if p.is_empty():
+		return {}
+	var eq_t: Dictionary = tacticas.equipo_del_partido(tacticas.plan_partido(nombre_club, p.rival, p.local))
+	var eq_r: Dictionary = tacticas.equipo_del_partido(tacticas.plan_partido(p.rival, nombre_club, not p.local))
+	var ref := liga_de_club(nombre_club)
+	var neutral := bool(p.get("neutral", false))
+	return {"rival": p.rival, "local": p.local, "texto": p.texto, "neutral": neutral,
+		"equipo_tuyo": eq_t, "equipo_rival": eq_r,
+		"xg_tuyo": _goles_esperados(eq_t, eq_r, p.local, ref, neutral),
+		"xg_rival": _goles_esperados(eq_r, eq_t, not p.local, ref, neutral)}
+
+
+## Anota los goles que hiciste en la pantalla de partido: cada gol a quien
+## lo marcó y lo asistió. Si no se sabe quién (jugada simulada), se sortea.
+func _goles_jugados(nombre: String, jugaron: Array, lista: Array) -> Array:
+	var resultado := []
+	for g in lista:
+		var goleador := _buscar_en(jugaron, str(g.get("goleador", "")))
+		if goleador.is_empty():
+			resultado.append_array(_repartir_goles(nombre, jugaron, 1))
+			continue
+		_ficha(nombre, goleador).goles += 1
+		var asistente := _buscar_en(jugaron, str(g.get("asistente", "")))
+		if not asistente.is_empty():
+			_ficha(nombre, asistente).asistencias += 1
+		resultado.append({"goleador": goleador.nombre, "asistente": asistente.get("nombre", "")})
+	return resultado
+
+
+func _buscar_en(jugaron: Array, id: String) -> Dictionary:
+	if id != "":
+		for e in jugaron:
+			if str(e.j.id) == id:
+				return e.j
+	return {}
 
 
 ## Alargue de 30 minutos (un tercio de los goles esperados). Suma los goles
