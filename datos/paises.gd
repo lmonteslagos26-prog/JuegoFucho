@@ -17,6 +17,20 @@ extends RefCounted
 ##   ["cruz_chica", color]     cruz chica centrada (Suiza)
 
 const PAISES := {
+	"FIN": ["Finlandia", [["h", ["#FFFFFF"]], ["nordica", "#002F6C", 0.24]]],
+	"SVK": ["Eslovaquia", [["h", ["#FFFFFF", "#0B4EA2", "#EE1C25"]], ["circulo", "#EE1C25", 0.22, 0.34]]],
+	"ALB": ["Albania", [["h", ["#E41E20"]], ["circulo", "#000000", 0.25, 0.5]]],
+	"MNE": ["Montenegro", [["h", ["#C40308"]], ["circulo", "#D3AE3B", 0.25, 0.5]]],
+	"LTU": ["Lituania", [["h", ["#FDB913", "#006A44", "#C1272D"]]]],
+	"CYP": ["Chipre", [["h", ["#FFFFFF"]], ["circulo", "#D57800", 0.22, 0.5]]],
+	"GUI": ["Guinea", [["v", ["#CE1126", "#FCD116", "#009460"]]]],
+	"ZAM": ["Zambia", [["h", ["#198A00"]], ["v", ["#198A00", "#198A00", "#198A00", "#DE2010", "#000000", "#EF7D00"]]]],
+	"ZIM": ["Zimbabue", [["h", ["#006400", "#FFD200", "#D40000", "#000000", "#D40000", "#FFD200", "#006400"]], ["triangulo", "#FFFFFF", 0.42]]],
+	"KEN": ["Kenia", [["h", ["#000000", "#BB0000", "#006600"]], ["circulo", "#BB0000", 0.22, 0.5]]],
+	"UGA": ["Uganda", [["h", ["#000000", "#FCDC04", "#D90000", "#000000", "#FCDC04", "#D90000"]], ["circulo", "#FFFFFF", 0.2, 0.5]]],
+	"PER": ["Perú", [["v", ["#D91023", "#FFFFFF", "#D91023"]]]],
+	"SUR": ["Surinam", [["h", ["#377E3F", "#FFFFFF", "#B40A2D", "#B40A2D", "#FFFFFF", "#377E3F"]], ["circulo", "#ECC81D", 0.16, 0.5]]],
+	"BER": ["Bermudas", [["h", ["#C8102E"]], ["canton", "#012169"]]],
 	"ENG": ["Inglaterra", [["h", ["#FFFFFF"]], ["cruz", "#CE1124", 0.2]]],
 	"SCO": ["Escocia", [["h", ["#005EB8"]], ["aspa", "#FFFFFF", 0.14]]],
 	"WAL": ["Gales", [["h", ["#FFFFFF", "#00B140"]], ["circulo", "#C8102E", 0.3, 0.5]]],

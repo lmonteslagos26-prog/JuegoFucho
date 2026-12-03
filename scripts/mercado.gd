@@ -71,19 +71,31 @@ func _init(juego) -> void:
 
 # ================================================================ EL MUNDO
 
-## Clubes de otras ligas, desde datos/mundo.gd. Si una liga jugable ya tiene
-## jugadores, su versión inventada no se usa.
+## Clubes de otras ligas, desde datos/mundo.gd. La League Two cambia de
+## clubes con la League One (ascensos y descensos): ver Juego.miembros.
 func _cargar_datos_mundo() -> void:
 	if not _clubes_ext.is_empty():
 		return
 	for l in Mundo.LIGAS:
-		var reemplazo := str(l.get("si_no_existe", ""))
-		if reemplazo != "" and _liga_jugable(reemplazo):
-			continue
 		_ligas_ext[l.id] = l
-		for c in l.clubes:
-			_clubes_ext[c[0]] = {"nombre": c[0], "corto": c[1], "rep": float(c[2]), "nivel": float(c[3]),
+		for nombre in J.clubes_de(l.id):
+			var d: Dictionary = J.datos_club(nombre)
+			var historica := float(d.get("reputacion", 40))
+			var nivel := float(d.get("nivel", 0.0)) if str(d.get("liga_original", "")) == l.id else 0.0
+			if J.niveles_ext.has(nombre):
+				nivel = float(J.niveles_ext[nombre])
+			if nivel <= 0.0:
+				nivel = 58.0
+			_clubes_ext[nombre] = {"nombre": nombre, "corto": str(d.get("corto", nombre.left(3).to_upper())),
+				"rep": float(reputaciones.get(nombre, historica)), "nivel": nivel,
 				"liga": l.id, "liga_nombre": l.nombre, "exterior": true}
+
+
+## Después de ascensos y descensos: los clubes de afuera cambiaron.
+func recargar_mundo() -> void:
+	_clubes_ext = {}
+	_ligas_ext = {}
+	limpiar_cache()
 
 
 func _liga_jugable(id_liga: String) -> bool:
@@ -106,10 +118,7 @@ func ligas_con_clubes() -> Array:
 func clubes_de_ligas() -> Array:
 	var lista := []
 	for l in ligas_con_clubes():
-		var nombres: Array = l.clubes.map(func(c): return c.nombre)
-		if l.id == J.liga_id and not nombres.has(J.nombre_club):
-			nombres.append(J.nombre_club)
-		for n in nombres:
+		for n in J.clubes_de(l.id):
 			lista.append({"liga": l.id, "club": n})
 	return lista
 
@@ -141,13 +150,10 @@ func info_club(club: String) -> Dictionary:
 		info = {"nombre": "Sin club", "corto": "LIB", "rep": 40.0, "nivel": 60.0, "liga": "",
 			"liga_nombre": "Libre", "exterior": false}
 	else:
-		var liga_id: String = J.liga_id
-		var datos_club: Dictionary = {}
-		for l in J.ligas():
-			for c in l.clubes:
-				if c.nombre == club:
-					liga_id = l.id
-					datos_club = c
+		var liga_id: String = J.liga_de_club(club)
+		if liga_id == "":
+			liga_id = J.liga_id
+		var datos_club: Dictionary = J.datos_club(club)
 		var liga: Dictionary = J.liga(liga_id)
 		var rep_inicial := float(datos_club.get("reputacion", 30 + 10 * (5 - int(liga.get("nivel", 5)))))
 		info = {"nombre": club, "corto": str(datos_club.get("corto", club.left(3).to_upper())),
@@ -211,10 +217,13 @@ func limite_sueldos(club: String) -> int:
 
 
 ## Al empezar la carrera: el límite de cada club es lo que ya paga + holgura.
-func fijar_limites() -> void:
-	limites = {}
+func fijar_limites(solo_faltantes: bool = false) -> void:
+	if not solo_faltantes:
+		limites = {}
 	limpiar_cache()
 	for par in clubes_de_ligas():
+		if limites.has(par.club):
+			continue
 		var masa := masa_salarial(par.club)
 		if masa > 0:
 			limites[par.club] = [int(masa * E.LIMITE_SUELDOS_HOLGURA), info_club(par.club).rep]
@@ -363,10 +372,15 @@ func sueldo_base(j: Dictionary, club: String) -> int:
 ## Contratos y sueldos para todos al empezar una carrera.
 func dar_contratos_iniciales() -> void:
 	for j in J.jugadores.values():
+		dar_contrato_inicial(j)
+
+
+func dar_contrato_inicial(j: Dictionary) -> void:
+	if true:
 		if str(j.club) == "":
 			j.salario = 0
 			j.contrato = J.temporada
-			continue
+			return
 		j.salario = redondear_sueldo(sueldo_base(j, j.club) * randf_range(0.85, 1.15))
 		var anios := 0
 		if j.edad <= 21:
@@ -395,17 +409,48 @@ func _azar(j: Dictionary, sal: String) -> float:
 
 # ================================================================ VENTANAS
 
+## Las ventanas siguen las fechas reales: verano hasta el 1 de septiembre
+## y enero (del 1 de enero al 1 de febrero). Se cuentan en jornadas de tu liga.
+func _fechas_tu_liga() -> Array:
+	return J.temp.ligas.get(J.liga_id, {}).get("fechas", [])
+
+
+func _dia_del_anio(mes: int, dia: int, anio_siguiente: bool) -> int:
+	var C = J.Cal
+	return C.dia([C.ANIO_BASE + (1 if anio_siguiente else 0), mes, dia]) + C.corrimiento(J.temporada)
+
+
+## Última jornada de tu liga que se juega con el mercado de verano abierto.
+func verano_hasta() -> int:
+	var fechas := _fechas_tu_liga()
+	if fechas.is_empty():
+		return E.VERANO_HASTA_JORNADA
+	var limite := _dia_del_anio(E.CIERRE_VERANO[0], E.CIERRE_VERANO[1], false)
+	return maxi(1, fechas.filter(func(d): return int(d) <= limite).size())
+
+
 func inicio_invierno() -> int:
-	return int(J.total_jornadas() / 2.0) + 1
+	var fechas := _fechas_tu_liga()
+	if fechas.is_empty():
+		return int(J.total_jornadas() / 2.0) + 1
+	var abre := _dia_del_anio(1, 1, true)
+	for i in fechas.size():
+		if int(fechas[i]) >= abre:
+			return i + 1
+	return fechas.size()
 
 
 func fin_invierno() -> int:
-	return inicio_invierno() + E.INVIERNO_DURACION - 1
+	var fechas := _fechas_tu_liga()
+	if fechas.is_empty():
+		return inicio_invierno() + E.INVIERNO_DURACION - 1
+	var cierra := _dia_del_anio(E.CIERRE_INVIERNO[0], E.CIERRE_INVIERNO[1], true)
+	return maxi(inicio_invierno(), fechas.filter(func(d): return int(d) <= cierra).size())
 
 
 ## ¿Esa jornada (la próxima a jugar) cae dentro de una ventana?
 func _jornada_en_ventana(jornada: int) -> bool:
-	return jornada <= E.VERANO_HASTA_JORNADA or (jornada >= inicio_invierno() and jornada <= fin_invierno())
+	return jornada <= verano_hasta() or (jornada >= inicio_invierno() and jornada <= fin_invierno())
 
 
 func ventana_abierta() -> bool:
@@ -423,7 +468,7 @@ func ventana_id() -> String:
 ## Versión corta para el título de la sección Fichajes.
 func texto_ventana_corto() -> String:
 	if ventana_abierta():
-		return "Mercado ABIERTO hasta la jornada %d" % (fin_invierno() if es_enero() else E.VERANO_HASTA_JORNADA)
+		return "Mercado ABIERTO hasta la jornada %d" % (fin_invierno() if es_enero() else verano_hasta())
 	if J.temporada_terminada() or J.jornada > fin_invierno():
 		return "Mercado cerrado hasta el verano"
 	return "Mercado cerrado: abre en la jornada %d" % inicio_invierno()
@@ -435,13 +480,19 @@ func texto_ventana() -> String:
 	if ventana_abierta():
 		if es_enero():
 			return "Mercado de invierno ABIERTO: cierra después de la jornada %d." % fin_invierno()
-		return "Mercado de verano ABIERTO: cierra después de la jornada %d." % E.VERANO_HASTA_JORNADA
+		return "Mercado de verano ABIERTO: cierra después de la jornada %d." % verano_hasta()
 	if J.jornada < inicio_invierno():
 		return "Mercado cerrado: abre en enero (jornada %d). Los libres se pueden fichar siempre." % inicio_invierno()
 	return "Mercado cerrado hasta el verano. Los libres se pueden fichar siempre."
 
 
 # ================================================================ CARRERA
+
+## Clubes nuevos en una partida vieja: su reputación y su dinero.
+func nueva_carrera_clubes() -> void:
+	recargar_mundo()
+	_iniciar_clubes()
+
 
 ## Carrera nueva: presupuestos de la IA y reputaciones desde ligas.gd.
 func nueva_carrera() -> void:
@@ -481,17 +532,14 @@ func _presupuestos_exteriores(parte: float) -> void:
 		presupuestos[c.nombre] = int(1_500_000 * exp((c.rep - 55.0) * 0.09) * float(liga.riqueza) * parte)
 
 
+## Puestos de los clubes de afuera (16 jugadores).
+const META_EXTERIOR := {"POR": 2, "DEF": 5, "MED": 5, "DEL": 4}
+
+
 ## Crea los jugadores de los clubes de afuera (al empezar una carrera).
 func crear_resto_del_mundo() -> void:
 	_cargar_datos_mundo()
-	for c in clubes_exteriores():
-		var edades := [randi_range(17, 20), randi_range(17, 20), randi_range(18, 21),
-			randi_range(22, 25), randi_range(22, 26), randi_range(23, 27), randi_range(24, 28),
-			randi_range(25, 28), randi_range(29, 31), randi_range(30, 33)]
-		edades.shuffle()
-		var puestos := ["POR", "DEF", "DEF", "DEF", "MED", "MED", "MED", "DEL", "DEL", "DEL"]
-		for i in Mundo.JUGADORES_POR_CLUB:
-			_generar_para_club(c, puestos[i % puestos.size()], edades[i % edades.size()])
+	completar_exteriores()
 	# Siempre hay algunos jugadores sin club esperando una oportunidad.
 	var clubes := clubes_exteriores()
 	for i in LIBRES_INICIALES:
@@ -500,6 +548,35 @@ func crear_resto_del_mundo() -> void:
 		J.mover_jugador(j, "", "")
 		j.salario = 0
 		j.libre_desde = J.temporada
+
+
+## Cada club de afuera llega a sus 16 jugadores (al empezar una carrera, o
+## en partidas viejas que tenían 10).
+func completar_exteriores() -> void:
+	_cargar_datos_mundo()
+	for c in clubes_exteriores():
+		var lista: Array = J.plantilla_de(c.nombre)
+		var cuantos := {}
+		for j in lista:
+			cuantos[j.pos] = int(cuantos.get(j.pos, 0)) + 1
+		var nuevos := Mundo.JUGADORES_POR_CLUB - lista.size()
+		var edades := [randi_range(17, 20), randi_range(17, 20), randi_range(18, 21), randi_range(19, 22),
+			randi_range(22, 25), randi_range(22, 26), randi_range(23, 27), randi_range(24, 28),
+			randi_range(24, 28), randi_range(25, 28), randi_range(26, 29), randi_range(27, 30),
+			randi_range(28, 31), randi_range(29, 31), randi_range(30, 33), randi_range(31, 34)]
+		edades.shuffle()
+		for i in maxi(0, nuevos):
+			var pos := "MED"
+			var falta := -99
+			for p in META_EXTERIOR:
+				var f: int = META_EXTERIOR[p] - int(cuantos.get(p, 0))
+				if f > falta:
+					falta = f
+					pos = p
+			cuantos[pos] = int(cuantos.get(pos, 0)) + 1
+			_generar_para_club(c, pos, edades[i % edades.size()])
+		if nuevos > 0:
+			J._indice_sucio = true
 
 
 ## Un jugador nuevo para un club de afuera, acorde a su nivel.
@@ -790,12 +867,12 @@ func _ceder(j: Dictionary, destino: String) -> void:
 	J.mover_jugador(j, info.liga, destino)
 	j.transferible = false
 	_noticia("cesion", j, origen, destino, 0)
-	_invalidar()
+	olvidar_clubes([origen, destino])
 
 
 func poner_en_venta(j: Dictionary, en_venta: bool) -> void:
 	j.transferible = en_venta
-	_invalidar()
+	olvidar_clubes([str(j.club)])
 
 
 ## Costo de rescindir el contrato: la mitad de lo que le queda por cobrar.
@@ -872,7 +949,7 @@ func traspasar(j: Dictionary, destino: String, monto: int, sueldo: int, anios: i
 	ofertas = ofertas.filter(func(o): return o.id != j.id)
 	acuerdos.erase(j.id)
 	_noticia("libre" if origen == "" else "traspaso", j, origen, destino, monto)
-	_invalidar()
+	olvidar_clubes([origen, destino])
 
 
 func _dejar_libre(j: Dictionary) -> void:
@@ -884,7 +961,7 @@ func _dejar_libre(j: Dictionary) -> void:
 	j.libre_desde = J.temporada
 	ofertas = ofertas.filter(func(o): return o.id != j.id)
 	_noticia("sale_libre", j, origen, "", 0)
-	_invalidar()
+	olvidar_clubes([origen])
 
 
 func _noticia(tipo: String, j: Dictionary, desde: String, hacia: String, monto: int) -> void:
@@ -896,6 +973,14 @@ func _noticia(tipo: String, j: Dictionary, desde: String, hacia: String, monto: 
 func _invalidar() -> void:
 	limpiar_cache()
 	J._limpiar_caches()
+
+
+## Después de un traspaso: solo cambian los datos de esos clubes.
+func olvidar_clubes(clubes: Array) -> void:
+	for c in clubes:
+		_cache_info.erase(c)
+		_cache_info.erase("plantilla|" + str(c))
+	J._cache_promedios.clear()
 
 
 # ================================================================ LA IA
@@ -982,14 +1067,28 @@ func _buscar_candidato(club: String, nec: Dictionary) -> Dictionary:
 		var suplente := {"media": datos.nivel - 7.0, "edad": 24}
 		hueco -= sueldo_base(suplente, club) * faltan
 	var opciones := []
+	var posibles := []
 	for j in _candidatos(nec.pos):
-		if j.club == club or j.media < nec.minimo or j.edad > 32:
+		if j.club == club or j.media < nec.minimo or j.edad > 32 or str(j.get("cedido_de", "")) != "":
+			continue
+		# Muy por encima del nivel del club: no vendría (y así se busca rápido).
+		if j.media > datos.nivel + 12.0:
 			continue
 		if nec.get("joven", false) and j.edad > 27:
 			continue
 		# Nadie revende en la misma temporada a un jugador que acaba de llegar.
 		if int(j.get("llegada", -1)) == J.temporada:
 			continue
+		posibles.append(j)
+	# Los ojeadores no ven a todos: con muchas opciones se mira una parte
+	# (siempre los mejores y otros al azar).
+	if posibles.size() > E.IA_CANDIDATOS_MAXIMOS:
+		posibles.sort_custom(func(a, b): return a.media > b.media)
+		var mejores := posibles.slice(0, E.IA_CANDIDATOS_MAXIMOS / 2)
+		var resto := posibles.slice(E.IA_CANDIDATOS_MAXIMOS / 2)
+		resto.shuffle()
+		posibles = mejores + resto.slice(0, E.IA_CANDIDATOS_MAXIMOS / 2)
+	for j in posibles:
 		var de_tu_club := es_tu_club(str(j.club))
 		if E.PROTEGER_ESTRELLAS and not de_tu_club and str(j.liga) == info_club(club).liga \
 				and _datos_plantilla(j.club).estrellas.has(j.id) and anios_contrato(j) > 1:
@@ -1283,8 +1382,8 @@ func _libre_al_extranjero(j: Dictionary) -> void:
 ## Al terminar la temporada (después de que los jugadores evolucionan):
 ## vuelven los cedidos, terminan contratos, sube la cantera, los clubes de
 ## afuera se renuevan y la directiva da el presupuesto de la próxima temporada.
-## "tabla": filas ordenadas de la liga que se jugó.
-func fin_de_temporada(tabla: Array) -> Dictionary:
+## "tablas": id de liga -> filas ordenadas (de cada liga que se jugó).
+func fin_de_temporada(tablas: Dictionary) -> Dictionary:
 	_invalidar()
 	var r := {"vuelven": [], "se_van": [], "renuevan": [], "presupuesto": [], "cantera": [],
 		"fichajes_liga": [], "tus_fichajes": [], "tus_ventas": []}
@@ -1337,15 +1436,17 @@ func fin_de_temporada(tabla: Array) -> Dictionary:
 			r.cantera = nuevos
 	# 5. Los clubes de afuera se renuevan.
 	_renovar_afuera()
-	# 6. Presupuesto de la directiva y reputación.
-	var total := tabla.size()
-	for i in total:
-		var club: String = tabla[i].nombre
-		var cierre := cierre_por_puesto(club, i + 1, total, int(sueldos_temporada.get(club, 0)))
-		sumar_dinero(club, int(cierre.neto))
-		if club == J.nombre_club:
-			r.presupuesto = cierre.partes
-	_actualizar_reputaciones(tabla)
+	# 6. Presupuesto de la directiva y reputación (cada liga con su tabla).
+	for id in tablas:
+		var tabla: Array = tablas[id]
+		var total := tabla.size()
+		for i in total:
+			var club: String = tabla[i].nombre
+			var cierre := cierre_por_puesto(club, i + 1, total, int(sueldos_temporada.get(club, 0)))
+			sumar_dinero(club, int(cierre.neto))
+			if club == J.nombre_club:
+				r.presupuesto = cierre.partes
+		_actualizar_reputaciones(tabla)
 	premios_extra = []
 	sueldos_temporada = {}
 	_invalidar()
@@ -1369,9 +1470,9 @@ func _ia_quiere_renovar(j: Dictionary) -> bool:
 
 ## Los clubes de afuera vuelven a tener 10 jugadores de su nivel.
 func _renovar_afuera() -> void:
-	var meta := {"POR": 1, "DEF": 3, "MED": 3, "DEL": 3}
+	var meta := META_EXTERIOR
 	for c in clubes_exteriores():
-		var lista: Array = J.plantilla(c.liga, c.nombre).duplicate()
+		var lista: Array = J.plantilla_de(c.nombre).duplicate()
 		# Si tiene de más, los peores se van a ligas menores (desaparecen).
 		lista.sort_custom(func(a, b): return valor(a) > valor(b))
 		while lista.size() > Mundo.JUGADORES_POR_CLUB + 3:
@@ -1407,11 +1508,7 @@ func _renovar_afuera() -> void:
 
 ## La fama del club en ligas.gd (0 si es tu club creado: no tiene historia).
 func _reputacion_historica(club: String) -> float:
-	for l in J.ligas():
-		for c in l.clubes:
-			if c.nombre == club:
-				return float(c.get("reputacion", 0))
-	return 0.0
+	return float(J.datos_club(club).get("reputacion", 0))
 
 
 func _actualizar_reputaciones(tabla: Array) -> void:

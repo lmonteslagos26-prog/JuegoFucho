@@ -29,7 +29,7 @@ func _initialize() -> void:
 				goles += r.gl + r.gv
 				res[0 if r.gl > r.gv else (1 if r.gl == r.gv else 2)] += 1
 			J.pasar_jornada()
-		for z in J._rendimientos().values():
+		for z in J._rendimientos(J.clubes_de_la_liga()).values():
 			sd += z * z
 			nz += 1
 		var filas: Array = J.tabla_ordenada()

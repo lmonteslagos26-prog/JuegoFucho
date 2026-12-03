@@ -84,7 +84,7 @@ const NIVEL_POR_FAMA := 0.65
 ## menos dinero para instalaciones que clubes de fama parecida en Europa.
 const AJUSTE_LIGA := {
 	"championship": -2, "league_one": -6, "division5": -2,
-	"ext_arabia": 4, "ext_usa": 2,
+	"ext_arabia": 4, "ext_usa": 2, "ext_league_two": -10, "ext_national": -14,
 }
 
 # ============================================================ LA IA
