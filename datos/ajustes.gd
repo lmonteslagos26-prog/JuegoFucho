@@ -94,7 +94,7 @@ const MINUTOS_PARA_RENDIMIENTO := 0.25
 ## Rendimiento: se compara la nota media del jugador con la que se espera
 ## de su media. Se mide en "desviaciones": +2 es una temporada enorme
 ## (de cada 40 jugadores, uno), -2 una temporada muy mala.
-const DESVIACION_RENDIMIENTO := 0.31
+const DESVIACION_RENDIMIENTO := 0.325  # 0,31 con las notas viejas (más planas)
 const MEDIA_POR_RENDIMIENTO := 0.9       # puntos de media por cada desviación
 const POTENCIAL_POR_RENDIMIENTO := 1.8   # puntos de potencial por cada desviación (buena)
 ## Cuánto puede moverse el potencial según la edad (a los 30 ya no se mueve:
@@ -146,6 +146,22 @@ const FORMA_BAJADA_POR := [1.3, 0.7, 0.4, 1.2, 1.6, 0.6]
 ## año (en puntos de media). Con 2.0, uno de cada seis juega como si tuviera
 ## 2 puntos más (o menos). Es lo que hace que haya temporadas "de carrera".
 const FORMA_TEMPORADA := 2.0
+## Notas de los partidos (escala de las webs de estadísticas, de 3 a 10;
+## un partido normal es 6,5-7). Ver Juego._poner_notas().
+const NOTA_BASE := 6.65                  # nota de un jugador de media 78 en un partido parejo
+const NOTA_POR_MEDIA := 0.03             # por cada punto de media
+const NOTA_AZAR := 0.38                  # el día del jugador (desviación)
+const NOTA_VICTORIA := 0.3               # ganar suma, perder resta
+const NOTA_POR_DIFERENCIA := 0.08        # por gol de diferencia (máx. 0,3)
+const NOTA_GOL := {"POR": 1.2, "DEF": 1.0, "MED": 0.95, "DEL": 0.85}
+const NOTA_ASISTENCIA := 0.6
+const NOTA_GOL_EQUIPO := 0.04            # a los atacantes, por gol del equipo que no hicieron ellos
+const NOTA_INVICTO_POR := 0.7
+const NOTA_INVICTO_DEF := 0.6
+const NOTA_GOL_RECIBIDO_POR := 0.25      # por gol recibido
+const NOTA_GOL_RECIBIDO_DEF := 0.18
+const NOTA_GOL_RECIBIDO_MED := 0.07
+const NOTA_ATAJADAS := 0.3               # portero: por gol menos que los esperados del rival
 ## Cuánto mueve la forma la nota de cada partido (por punto de forma).
 const NOTA_POR_FORMA := 0.06
 
