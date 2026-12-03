@@ -14,6 +14,7 @@ const PantallaEntrenamiento = preload("res://scripts/pantalla_entrenamiento.gd")
 var entrenamiento = PantallaEntrenamiento.new(self)
 const Bandera = preload("res://scripts/bandera.gd")
 const Paises = preload("res://datos/paises.gd")
+const Cal = preload("res://datos/calendario.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -41,21 +42,29 @@ func _actualizar_datos() -> void:
 	%InfoCarrera.text = "%s  ·  Temporada %d  ·  Jornada %d/%d" % [
 		Juego.nombre_division(), Juego.temporada, jornada_mostrar, Juego.total_jornadas()]
 	%Dinero.text = Juego.dinero_con_formato()
+	var prox: Array = [] if Juego.temporada_terminada() else Juego.temp.proximos_partidos(6)
 	if Juego.temporada_terminada():
 		%TuClub.text = "Temporada"
 		%Rival.text = "terminada"
 		%BotonJugar.text = "Ver resumen de la temporada"
-	elif Juego.proximo_rival == "":
+	elif prox.is_empty():
 		%TuClub.text = Juego.nombre_club
-		%Rival.text = "Descanso"
-		%BotonJugar.text = "Pasar jornada"
+		%Rival.text = "Sin partidos"
+		%BotonJugar.text = "Simular hasta el final"
 	else:
-		var local := Juego.nombre_club if Juego.juegas_de_local else Juego.proximo_rival
-		var visita := Juego.proximo_rival if Juego.juegas_de_local else Juego.nombre_club
-		%TuClub.text = local
-		%Rival.text = visita
-		%BotonJugar.text = "Jugar partido"
+		var p: Dictionary = prox[0]
+		%TuClub.text = Juego.nombre_club if p.local else p.rival
+		%Rival.text = p.rival if p.local else Juego.nombre_club
+		%BotonJugar.text = "Jugar: %s\n%s" % [p.texto, Cal.texto(p.dia, false)]
 	%Puntos.text = "Vas %dº con %d puntos." % [Juego.posicion_actual(), Juego.puntos]
+	var copas: Dictionary = Juego.temp.estado_copas()
+	for comp in copas:
+		%Puntos.text += "\n%s: %s" % [Juego.temp.nombre_comp(comp), copas[comp]]
+	if prox.size() > 1:
+		%Puntos.text += "\nPróximos partidos:"
+		for p in prox.slice(1):
+			%Puntos.text += "\n  %s · %s %s (%s)" % [Cal.texto(p.dia, false),
+				"vs" if p.local else "en cancha de", p.rival, p.texto.split(" · ")[0]]
 	if Juego.mercado.ventana_abierta():
 		%Puntos.text += "\nEl mercado de fichajes está abierto."
 		var n: int = Juego.mercado.ofertas_por_tus_jugadores().size()
@@ -224,12 +233,15 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	col.add_child(linea_mercado)
 
 	var e := Juego.estadistica_jugador(j, j.club)
-	var temporada := "Esta temporada: %d partidos" % e.pj
+	var temporada := "Liga esta temporada: %d partidos" % e.pj
 	if e.ent > 0:
 		temporada += " (+%d entrando desde el banco)" % e.ent
 	temporada += ", %d goles, %d asistencias" % [e.goles, e.asistencias]
 	if e.pj > 0:
 		temporada += ", nota %.1f" % e.nota
+	var ec := Juego.estadistica_copas(j)
+	if ec.pj + ec.ent > 0:
+		temporada += "\nCopas y Champions: %d partidos, %d goles, %d asistencias" % [ec.pj + ec.ent, ec.goles, ec.asistencias]
 	var linea := _etiqueta(temporada, 22, Color(0.85, 0.85, 0.85))
 	linea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(linea)
@@ -238,7 +250,7 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 		var estado := "Energía: %d%%" % roundi(tt.energia(j))
 		var color_estado: Color = FichaTactica.color_energia(tt.energia(j))
 		if tt.lesionado(j):
-			estado = "Lesionado: vuelve en %d jornada%s" % [tt.lesion(j), "" if tt.lesion(j) == 1 else "s"]
+			estado = "Lesionado: se pierde %d partido%s" % [tt.lesion(j), "" if tt.lesion(j) == 1 else "s"]
 			color_estado = Color(0.91, 0.3, 0.24)
 		col.add_child(_etiqueta(estado, 24, color_estado))
 	var aviso := _etiqueta(_texto_atributos(j), 18,
@@ -264,31 +276,77 @@ func _etiqueta(texto: String, tam: int, color: Color) -> Label:
 	return l
 
 
-func _mostrar_tabla() -> void:
-	%TextoSeccion.text = "%s  ·  Jornada %d de %d" % [Juego.nombre_division(),
-		mini(Juego.jornada - 1, Juego.total_jornadas()), Juego.total_jornadas()]
+## Competiciones que se pueden mirar en la sección Tabla.
+const COMPETICIONES := [["premier", "Premier"], ["championship", "Championship"], ["league_one", "Liga Uno"],
+	["fa_cup", "Copa FA"], ["copa_liga", "Copa Liga"], ["champions", "Champions"]]
+const VERDE := Color(0.45, 0.85, 0.5)
+const AMARILLO := Color(0.95, 0.85, 0.4)
+const ROJO := Color(0.95, 0.45, 0.4)
+const AZUL := Color(0.45, 0.7, 1.0)
+## Competición que se mira en Tabla ("" = tu liga).
+var _comp_tabla: String = ""
+
+
+func _botonera(opciones: Array, elegida: String, al_tocar: Callable) -> HFlowContainer:
 	var botones := HFlowContainer.new()
 	botones.add_theme_constant_override("h_separation", 8)
 	botones.add_theme_constant_override("v_separation", 8)
-	for vista in ["Tabla", "Goleadores", "Asistencias", "Mejores"]:
+	for op in opciones:
 		var b := Button.new()
-		b.text = vista
+		b.text = op[1]
 		b.toggle_mode = true
-		b.button_pressed = vista == _vista_tabla
-		b.custom_minimum_size = Vector2(0, 60)
-		b.add_theme_font_size_override("font_size", 22)
-		b.pressed.connect(_cambiar_vista_tabla.bind(vista))
+		b.button_pressed = op[0] == elegida
+		b.custom_minimum_size = Vector2(0, 56)
+		b.add_theme_font_size_override("font_size", 20)
+		b.pressed.connect(al_tocar.bind(op[0]))
 		botones.add_child(b)
-	%ListaSeccion.add_child(botones)
+	return botones
+
+
+func _mostrar_tabla() -> void:
+	var comp := _comp_tabla if _comp_tabla != "" else Juego.liga_id
+	var es_copa: bool = comp in ["fa_cup", "copa_liga", "champions"]
+	var opciones := COMPETICIONES.duplicate()
+	if not Juego.temp.ligas.has(comp) and not es_copa:
+		comp = Juego.liga_id
+	if not COMPETICIONES.any(func(o): return o[0] == Juego.liga_id):
+		opciones.push_front([Juego.liga_id, Juego.nombre_division()])
+	%ListaSeccion.add_child(_botonera(opciones, comp, _cambiar_comp_tabla))
+	var vistas := [["Tabla", "Tabla"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"], ["Mejores", "Mejores"]]
+	if comp == "champions":
+		vistas = [["Tabla", "Fase de liga"], ["Rondas", "Eliminatorias"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"]]
+	elif es_copa:
+		vistas = [["Rondas", "Rondas"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"]]
+	if not vistas.any(func(v): return v[0] == _vista_tabla):
+		_vista_tabla = vistas[0][0]
+	%ListaSeccion.add_child(_botonera(vistas, _vista_tabla, _cambiar_vista_tabla))
+	if es_copa:
+		var estado: String = Juego.temp.estado_copas().get(comp, "Tu club no juega esta copa.")
+		%TextoSeccion.text = "%s  ·  %s" % [Juego.temp.nombre_comp(comp), estado]
+	else:
+		var l: Dictionary = Juego.temp.ligas[comp]
+		var total: int = l.calendario.size()
+		%TextoSeccion.text = "%s  ·  Jornada %d de %d" % [Juego.temp.nombre_comp(comp),
+			clampi(int(l.jornada) - 1, 0, total), total]
 	match _vista_tabla:
 		"Goleadores":
-			_mostrar_ranking("goles", "GOLES")
+			_mostrar_ranking("goles", "GOLES", comp)
 		"Asistencias":
-			_mostrar_ranking("asistencias", "ASIST")
+			_mostrar_ranking("asistencias", "ASIST", comp)
 		"Mejores":
-			_mostrar_mejores()
+			_mostrar_mejores(comp)
+		"Rondas":
+			_mostrar_rondas(comp)
 		_:
-			_mostrar_posiciones()
+			if comp == "champions":
+				_mostrar_tabla_champions()
+			else:
+				_mostrar_posiciones(comp)
+
+
+func _cambiar_comp_tabla(comp: String) -> void:
+	_comp_tabla = comp
+	_al_elegir_seccion("Tabla")
 
 
 func _cambiar_vista_tabla(vista: String) -> void:
@@ -296,35 +354,157 @@ func _cambiar_vista_tabla(vista: String) -> void:
 	_al_elegir_seccion("Tabla")
 
 
-func _mostrar_posiciones() -> void:
+## Color de la zona de la tabla (Champions, ascenso, play-off, descenso).
+func _color_zona(comp: String, pos: int, total: int) -> Color:
+	match comp:
+		"premier":
+			if pos <= Juego.temp.cupos_premier():
+				return AZUL
+			if pos > total - 3:
+				return ROJO
+		"championship":
+			if pos <= 2:
+				return VERDE
+			if pos <= 6:
+				return AMARILLO
+			if pos > total - 3:
+				return ROJO
+		"league_one":
+			if pos <= 2:
+				return VERDE
+			if pos <= 6:
+				return AMARILLO
+			if pos > total - 4:
+				return ROJO
+		"champions":
+			if pos <= 8:
+				return VERDE
+			if pos <= 24:
+				return AMARILLO
+			return ROJO
+	return Color(0, 0, 0, 0)
+
+
+func _fila_tabla(pos: int, f: Dictionary, comp: String, total: int) -> HBoxContainer:
+	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
+	var dg: int = f.gf - f.gc
+	var fila := _fila([pos, f.nombre, f.pj, f.g, f.e, f.p, ("+%d" % dg) if dg > 0 else str(dg), f.pts],
+		anchos, f.nombre == Juego.nombre_club, 20)
+	var color := _color_zona(comp, pos, total)
+	if color.a > 0:
+		fila.get_child(0).add_theme_color_override("font_color", color)
+	return fila
+
+
+func _mostrar_posiciones(comp: String) -> void:
 	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
 	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
-	var pos := 1
-	for f in Juego.tabla_ordenada():
-		var dg: int = f.gf - f.gc
-		%ListaSeccion.add_child(_fila(
-			[pos, f.nombre, f.pj, f.g, f.e, f.p, ("+%d" % dg) if dg > 0 else str(dg), f.pts],
-			anchos, f.nombre == Juego.nombre_club, 20))
-		pos += 1
+	var filas: Array = Juego.tabla_ordenada(comp)
+	for i in filas.size():
+		%ListaSeccion.add_child(_fila_tabla(i + 1, filas[i], comp, filas.size()))
+	var nota := ""
+	match comp:
+		"premier":
+			nota = "Azul: Champions (los %d primeros). Rojo: descienden." % Juego.temp.cupos_premier()
+		"championship":
+			nota = "Verde: ascenso directo. Amarillo: play-off de ascenso (3º-6º). Rojo: descienden."
+		"league_one":
+			nota = "Verde: ascenso directo. Amarillo: play-off de ascenso (3º-6º). Rojo: descienden (4)."
+	var po: Dictionary = Juego.temp.ligas[comp].get("playoff", {})
+	if not po.is_empty() and po.get("ganador", "") != "":
+		nota += "\nPlay-off: ganó %s." % po.ganador
+	elif not po.is_empty() and not po.get("llaves", []).is_empty():
+		nota += "\nPlay-off: " + ", ".join(po.llaves.map(func(ll): return "%s vs %s" % [ll[0], ll[1]]))
+	if nota != "":
+		%ListaSeccion.add_child(_etiqueta(nota, 18, Color(0.8, 0.8, 0.8)))
 
 
-func _mostrar_ranking(campo: String, titulo: String) -> void:
-	var lista := Juego.ranking(campo, "", 20)
+func _mostrar_tabla_champions() -> void:
+	var filas: Array = Juego.temp.tabla_champions()
+	if filas.is_empty():
+		%ListaSeccion.add_child(_fila(["Esta temporada no hay Champions."], [0]))
+		return
+	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
+	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
+	for i in filas.size():
+		%ListaSeccion.add_child(_fila_tabla(i + 1, filas[i], "champions", filas.size()))
+	%ListaSeccion.add_child(_etiqueta(
+		"Verde: a octavos. Amarillo: repechaje (9º-24º). Rojo: eliminados.", 18, Color(0.8, 0.8, 0.8)))
+
+
+## Rondas jugadas de una copa y los cruces de la próxima.
+func _mostrar_rondas(comp: String) -> void:
+	var c: Dictionary = Juego.temp.copas.get(comp, {})
+	if c.is_empty():
+		%ListaSeccion.add_child(_fila(["Todavía no empieza."], [0]))
+		return
+	if c.campeon != "":
+		%ListaSeccion.add_child(_etiqueta("🏆 Campeón: %s" % c.campeon, 26, DORADO))
+	var datos: Dictionary = Juego.temp._datos_copa(comp)
+	if not c.llaves.is_empty() and int(c.ronda) < datos.rondas.size():
+		var ronda: Dictionary = datos.rondas[c.ronda]
+		%ListaSeccion.add_child(_etiqueta("%s · %s" % [ronda.nombre, Cal.texto(_dia_de_ronda(ronda))], 22, DORADO))
+		_listar_cruces(c.llaves.map(func(ll): return [ll[0], ll[1], "vs"]))
+	if c.llaves.is_empty() and c.historial.is_empty() and c.campeon == "":
+		var primera: Dictionary = datos.rondas[0]
+		%ListaSeccion.add_child(_etiqueta("%s: %s." % [primera.nombre, Cal.texto(_dia_de_ronda(primera))], 22, DORADO))
+		%ListaSeccion.add_child(_etiqueta("Todavía no hay cruces: se sortean cuando termina la ronda anterior%s." % [
+			" (la fase de liga)" if comp == "champions" else ""], 20, Color(0.8, 0.8, 0.8)))
+	var historial: Array = c.historial.duplicate()
+	historial.reverse()
+	for h in historial:
+		%ListaSeccion.add_child(_etiqueta(h.ronda, 22, DORADO))
+		var cruces := []
+		for p in h.partidos:
+			var marcador := "%d-%d" % [p[2], p[3]]
+			cruces.append([p[0], p[1], marcador, p[4]])
+		_listar_cruces(cruces)
+
+
+func _dia_de_ronda(ronda: Dictionary) -> int:
+	return Cal.dia(ronda.fecha) + Cal.corrimiento(Juego.temporada)
+
+
+## Muestra los cruces. Para mostrar todos los de las primeras rondas (hasta
+## 80 partidos) se marcan primero los de tu club.
+func _listar_cruces(cruces: Array) -> void:
+	var anchos := [0, 80, 0]
+	var yo := Juego.nombre_club
+	cruces.sort_custom(func(a, b): return (yo in [a[0], a[1]]) and not (yo in [b[0], b[1]]))
+	var maximo := 16
+	for i in mini(cruces.size(), maximo):
+		var x: Array = cruces[i]
+		var fila := _fila([x[0], x[2], x[1]], anchos, yo in [x[0], x[1]], 19)
+		fila.get_child(2).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		if x.size() > 3:
+			# El que pasa de ronda, en verde.
+			fila.get_child(0 if x[3] == x[0] else 2).add_theme_color_override("font_color", VERDE)
+		%ListaSeccion.add_child(fila)
+	if cruces.size() > maximo:
+		%ListaSeccion.add_child(_etiqueta("… y %d partidos más." % (cruces.size() - maximo), 18, Color(0.7, 0.7, 0.7)))
+
+
+func _mostrar_ranking(campo: String, titulo: String, comp: String) -> void:
+	var lista := Juego.ranking(campo, "", 20, comp)
 	if lista.is_empty():
-		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
+		%ListaSeccion.add_child(_fila(["Todavía no hay datos."], [0]))
 		return
 	var anchos := [44, 0, 90, 80]
 	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "CLUB", titulo], anchos, true, 20))
 	var i := 1
 	for f in lista:
-		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
+		var club_corto := _corto(f.club)
 		%ListaSeccion.add_child(_fila([i, f.nombre, club_corto, f[campo]], anchos,
 			f.club == Juego.nombre_club, 22))
 		i += 1
 
 
-func _mostrar_mejores() -> void:
-	var lista := Juego.mejores_jugadores(20, "")
+func _corto(club: String) -> String:
+	return str(Juego.buscar_club(club).get("corto", club.left(3).to_upper()))
+
+
+func _mostrar_mejores(comp: String) -> void:
+	var lista := Juego.mejores_jugadores(20, "", comp)
 	if lista.is_empty():
 		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
 		return
@@ -332,8 +512,7 @@ func _mostrar_mejores() -> void:
 	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "POS", "CLUB", "NOTA"], anchos, true, 20))
 	var i := 1
 	for f in lista:
-		var club_corto := str(Juego.buscar_club(f.club).get("corto", f.club.left(3).to_upper()))
-		%ListaSeccion.add_child(_fila([i, f.nombre, f.pos, club_corto, "%.2f" % f.nota], anchos,
+		%ListaSeccion.add_child(_fila([i, f.nombre, f.pos, _corto(f.club), "%.2f" % f.nota], anchos,
 			f.club == Juego.nombre_club, 22))
 		i += 1
 
@@ -344,7 +523,7 @@ func _al_tocar_jugar() -> void:
 		return
 	var r := Juego.jugar_partido_rapido()
 	if r.descanso:
-		%Resultado.text = "Jornada de descanso: tu club no jugó."
+		%Resultado.text = "No te quedaban partidos: se jugó el resto de la temporada."
 	else:
 		var titulo := "Empate"
 		if r.goles_tuyos > r.goles_rival:
@@ -355,6 +534,10 @@ func _al_tocar_jugar() -> void:
 		if not r.local:
 			marcador = "%s %d - %d %s" % [r.rival, r.goles_rival, r.goles_tuyos, Juego.nombre_club]
 		var texto := "%s  %s" % [titulo, marcador]
+		if r.get("competicion", "") != "":
+			texto = "%s · %s\n%s" % [r.competicion, Cal.texto(int(r.dia), false), texto]
+		if r.get("extra", "") != "":
+			texto += "  (%s)" % r.extra
 		if not r.goleadores.is_empty():
 			texto += "\nGoles: " + ", ".join(r.goleadores)
 		%Resultado.text = texto

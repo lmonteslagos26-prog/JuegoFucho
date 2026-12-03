@@ -1,7 +1,7 @@
 # Juego Fucho
 
 Juego de mánager de fútbol para teléfono (Android primero, luego iPhone), hecho con **Godot 4**.
-Empiezas con un club en la División 5 y lo subes hasta la División 1.
+Diriges un club de la Premier, la Championship o la Liga Uno (o creas el tuyo) y buscas títulos, ascensos y la Champions.
 
 ## Cómo abrir y probar el juego en Windows
 
@@ -23,9 +23,24 @@ Empiezas con un club en la División 5 y lo subes hasta la División 1.
 | `scripts/` | El código (`.gd`) que dice qué hace cada botón. |
 | `tema/` | Los colores, bordes y tamaños de letra de todos los botones y textos. |
 
-Pantallas actuales: **menú principal** (botón Jugar), **elegir modo** (crear tu club o dirigir uno existente), **crear club**, **elegir club existente** y el
-**hub del mánager** (próximo partido, objetivo y barra de secciones). El botón "Jugar partido"
-por ahora da un resultado al azar: es un marcador de posición hasta tener partidos de verdad.
+Pantallas actuales: **menú principal** (botón Jugar), **elegir modo** (crear tu club o dirigir uno existente), **crear club**, **elegir club existente**, el
+**hub del mánager** (próximo partido con fecha y competición, próximos 5 partidos, estado en las copas y barra de secciones) y el **resumen de la temporada**.
+
+## Ligas, copas y Champions
+
+- Tres ligas inglesas con clubes y jugadores reales de 2026-27 (nombres levemente alterados):
+  **Premier** (20 clubes, 38 jornadas), **Championship** (24, 46) y **Liga Uno** (24, 46).
+  Datos en `datos/ligas.gd` y `datos/*.csv` (se generan con `herramientas/generar_pack.py` desde `herramientas/plantillas_*.txt`).
+- Todas las ligas se juegan a la vez con fechas reales (`datos/calendario.gd`): sábados, partidos entre semana,
+  parones de selecciones y partidos aplazados cuando un club juega copa.
+- **Ascensos y descensos**: bajan 3 de la Premier; de la Championship suben 2 + el ganador del play-off (3º-6º)
+  y bajan 3; de la Liga Uno suben 2 + play-off y bajan 4 a la Liga Dos (de fondo). Los que bajan de la Premier cobran "paracaídas".
+- **Copa FA** (con amateurs, alargue y penales), **Copa de la Liga** (semis de ida y vuelta) y **Liga de Campeones**
+  (36 clubes, fase de liga de 8 partidos, repechaje, octavos... final en junio), con premios.
+- A la Champions van los 4 primeros de la Premier (5 si Inglaterra está entre los dos países que mejor rinden en la Champions).
+- En la sección **Tabla** se ve cada liga y copa: posiciones con colores por zona, rondas, goleadores y asistencias.
+- Pruebas: `herramientas/probar_temporadas.gd` (varias temporadas de todo), `herramientas/probar_pantallas.gd`
+  (botones del hub) y `herramientas/probar_carga_vieja.gd` (partidas guardadas de versiones anteriores).
 
 ## Mercado de fichajes y dinero
 

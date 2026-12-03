@@ -32,6 +32,10 @@ const LIMITE_SUELDOS_HOLGURA := 1.25
 const LIMITE_SUELDOS_BASE := 600_000
 const LIMITE_SUELDOS_CURVA := 0.05
 
+## Jugadores que mira la IA en cada búsqueda (la mitad, los mejores; el
+## resto al azar). Menos = más rápido; más = fichajes un poco mejores.
+const IA_CANDIDATOS_MAXIMOS := 60
+
 ## La IA guarda una parte del presupuesto y no lo gasta todo de una vez.
 const IA_RESERVA := 0.1
 
@@ -132,8 +136,12 @@ const TOLERANCIA_SUELDO := 0.04
 
 
 # ============================================================ VENTANAS
-## Verano: desde la pretemporada hasta después de la jornada 3.
-## Invierno (enero): tres jornadas desde la mitad de la temporada.
+## Verano: desde la pretemporada hasta el 1 de septiembre.
+## Invierno: del 1 de enero al 1 de febrero (como en Inglaterra).
+## Se cuentan las jornadas de tu liga que caen en esas fechas.
+const CIERRE_VERANO := [9, 1]
+const CIERRE_INVIERNO := [2, 1]
+## (Solo si una liga no tiene fechas.)
 const VERANO_HASTA_JORNADA := 3
 const INVIERNO_DURACION := 3
 

@@ -39,14 +39,36 @@ func _armar(r: Dictionary) -> void:
 	_texto(tarjeta, ("✔ Objetivo cumplido: " if cumplido else "✘ Objetivo no cumplido: ") + r.objetivo,
 		22, VERDE if cumplido else ROJO)
 
+	if r.has("cambio_liga"):
+		_texto(tarjeta, r.cambio_liga, 30, VERDE if r.get("ascenso", false) else ROJO)
+	if r.has("champions"):
+		_texto(tarjeta, r.champions, 24, DORADO)
+
+	# Copas y Champions
+	if not r.get("copas", []).is_empty():
+		tarjeta = _tarjeta(c, "COPAS")
+		for linea in r.copas:
+			_texto(tarjeta, linea, 22, DORADO if "🏆" in linea else Color.WHITE)
+
+	# Ascensos y descensos de las ligas inglesas
+	if not r.get("movimientos", []).is_empty():
+		tarjeta = _tarjeta(c, "ASCENSOS Y DESCENSOS")
+		for x in r.movimientos:
+			var sube: bool = str(x.get("como", "")).begins_with("asciende")
+			_texto(tarjeta, "%s %s: %s → %s" % ["▲" if sube else "▼", x.club, _nombre_liga(x.desde), _nombre_liga(x.hacia)],
+				20, DORADO if x.club == Juego.nombre_club else (VERDE if sube else ROJO))
+
 	# Récord
 	tarjeta = _tarjeta(c, "TU TEMPORADA")
 	_texto(tarjeta, "%d puntos  ·  %d G  %d E  %d P" % [int(r.pts), int(r.g), int(r.e), int(r.p)], 28)
 	_texto(tarjeta, "Goles: %d a favor, %d en contra" % [int(r.gf), int(r.gc)], 24)
 	var mv: Dictionary = r.mejor_victoria
 	if not mv.is_empty():
-		_texto(tarjeta, "Mejor victoria: %d-%d contra %s (jornada %d)" % [
-			int(mv.gf), int(mv.gc), mv.rival, int(mv.jornada)], 22)
+		var donde := "jornada %d" % int(mv.jornada)
+		if str(mv.get("comp", "")) in ["fa_cup", "copa_liga", "champions"]:
+			donde = Juego.temp.nombre_comp(mv.comp)
+		_texto(tarjeta, "Mejor victoria: %d-%d contra %s (%s)" % [
+			int(mv.gf), int(mv.gc), mv.rival, donde], 22)
 
 	# Dinero para la próxima temporada (como en los juegos de mánager:
 	# la directiva da el presupuesto según el puesto final).
@@ -193,3 +215,12 @@ func _al_tocar_siguiente() -> void:
 
 func _al_tocar_volver() -> void:
 	get_tree().change_scene_to_file("res://escenas/hub_manager.tscn")
+
+
+func _nombre_liga(id: String) -> String:
+	match id:
+		"ext_league_two":
+			return "Liga Dos"
+		"ext_national":
+			return "Liga Nacional"
+	return str(Juego.liga(id).nombre)

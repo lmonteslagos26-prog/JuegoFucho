@@ -129,25 +129,22 @@ static func recuperar(e: float, edad: int, dias: int) -> float:
 	return minf(100.0, e)
 
 
-## Pasa una jornada (una semana): todos los jugadores de la liga recuperan
-## energía y los lesionados están una jornada más cerca de volver.
-## "dias": días de descanso hasta el próximo partido (para las copas entre
-## semana se llamará con 3 o 4).
+## Pasan "dias" días hasta la próxima fecha: todos los jugadores recuperan
+## energía (entre semana hay pocos días: los que juegan todo se cansan).
+## Las lesiones se cuentan en partidos de su club (ver despues_del_partido).
+func recuperar_todos(dias: int) -> void:
+	for j in J.jugadores.values():
+		if j.has("energia"):
+			var e := recuperar(float(j.energia), int(j.edad), dias)
+			if e >= 99.5:
+				j.erase("energia")
+			else:
+				j.energia = snappedf(e, 0.1)
+
+
+## (Partidas y pruebas viejas: una semana.)
 func despues_de_jornada(dias: int = T.DIAS_ENTRE_JORNADAS) -> void:
-	for club in J.clubes_de_la_liga():
-		for j in J.plantilla_de(club):
-			if j.has("energia"):
-				var e := recuperar(float(j.energia), int(j.edad), dias)
-				if e >= 99.5:
-					j.erase("energia")
-				else:
-					j.energia = snappedf(e, 0.1)
-			if j.has("lesion"):
-				j.lesion = int(j.lesion) - 1
-				if j.lesion <= 0:
-					j.erase("lesion")
-					if club == J.nombre_club:
-						avisos.append("%s ya está recuperado de su lesión." % j.nombre)
+	recuperar_todos(dias)
 
 
 ## Temporada nueva: todos descansaron en verano.
@@ -339,7 +336,8 @@ func media_tu_once() -> float:
 # ================================================================ PARTIDO
 
 ## Plan de un club para un partido: formación, 11, esfuerzo y estilo.
-func plan_partido(club: String, rival: String, local: bool) -> Dictionary:
+## "rotar": en las copas, probabilidad de que descanse cada titular de la IA.
+func plan_partido(club: String, rival: String, local: bool, rotar: float = 0.0) -> Dictionary:
 	var lista: Array = J.plantilla_de(club)
 	var id_form := formacion_de(club)
 	var once: Array
@@ -355,6 +353,16 @@ func plan_partido(club: String, rival: String, local: bool) -> Dictionary:
 		var fijos := tu_once().map(func(j): return {} if (j.is_empty() or lesionado(j)) else j)
 		once = mejor_once(lista, id_form, true, 0.0, fijos)
 	else:
+		if rotar > 0.0:
+			# Copas: algunos titulares descansan (nunca más de 7; el arquero, a veces).
+			var mejores := mejor_once(lista, id_form, true, 0.0)
+			var descansan := {}
+			for j in mejores:
+				if not j.is_empty() and descansan.size() < 7 and randf() < rotar * (0.5 if j.pos == "POR" else 1.0):
+					descansan[j.id] = true
+			var resto := lista.filter(func(j): return not descansan.has(j.id))
+			if resto.size() >= 11:
+				lista = resto
 		once = mejor_once(lista, id_form, true, 0.6)
 		var e := 0.0
 		for j in once:
@@ -460,6 +468,14 @@ func factor_estilo(equipo: Dictionary, rival: Dictionary) -> float:
 func despues_del_partido(equipo: Dictionary) -> Array:
 	var textos := []
 	var club: String = equipo.plan.club
+	# Los lesionados de antes están un partido más cerca de volver.
+	for j in J.plantilla_de(club):
+		if j.has("lesion"):
+			j.lesion = int(j.lesion) - 1
+			if j.lesion <= 0:
+				j.erase("lesion")
+				if club == J.nombre_club:
+					textos.append("%s ya está recuperado de su lesión." % j.nombre)
 	for e in equipo.jugaron:
 		var j: Dictionary = e.j
 		var gasto: float = e.costo * e.min
@@ -472,10 +488,10 @@ func despues_del_partido(equipo: Dictionary) -> Array:
 		if randf() < prob:
 			var n := _duracion_lesion()
 			lesiones_temporada += 1
-			j.lesion = n + 1  # se descuenta una al pasar la jornada
+			j.lesion = n
 			if club == J.nombre_club:
 				textos.append("%s se lesionó: %s." % [j.nombre,
-					"1 jornada afuera" if n == 1 else "%d jornadas afuera" % n])
+					"se pierde 1 partido" if n == 1 else "se pierde %d partidos" % n])
 	return textos
 
 
