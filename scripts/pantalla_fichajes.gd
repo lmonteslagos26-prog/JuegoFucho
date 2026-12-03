@@ -401,19 +401,32 @@ func _mostrar_finanzas(lista: VBoxContainer) -> void:
 	_texto(tarjeta, "Gastado en fichajes: %s" % Juego.dinero_corto(int(m.balance.gastado)), 22)
 	_texto(tarjeta, "Ingresado por ventas: %s" % Juego.dinero_corto(int(m.balance.ingresado)), 22)
 	tarjeta = _tarjeta(lista, "CÓMO LLEGA EL DINERO")
-	_texto(tarjeta, "No se cobra por partido. Al terminar la temporada la directiva te da el presupuesto para la siguiente según tu puesto en la tabla. Lo que no gastas se guarda. Las ventas suman al momento.", 20, GRIS)
+	_texto(tarjeta, "No se cobra por partido. Al terminar la temporada se hace el balance: ingresos según tu puesto y la fama del club, más el fondo de sueldos de la directiva, menos los sueldos pagados y el mantenimiento de las instalaciones. Las ventas suman al momento.", 20, GRIS)
+	_texto(tarjeta, "Tope de ahorro: %s (el doble de tus ingresos del año). Lo que pase de ahí al cerrar la temporada se lo queda la directiva: el dinero está para gastarlo." % Juego.dinero_corto(m.tope_ahorro(club, _ingresos(m, club, Juego.posicion_actual()))), 20, GRIS)
+	_texto(tarjeta, "Sueldos por año: %s · fondo de la directiva: %s" % [
+		Juego.dinero_corto(m.sueldos_anuales(club)), Juego.dinero_corto(m.fondo_sueldos(club))], 20)
 	var filas: Array = Juego.tabla_ordenada()
 	var total := filas.size()
 	var pos := Juego.posicion_actual()
-	for p in [1, pos, total]:
-		var partes: Array = m.presupuesto_por_puesto(club, p, total)
-		var suma := 0
-		for parte in partes:
-			suma += int(parte.monto)
+	var puestos := [1, pos, total]
+	if pos == 1 or pos == total:
+		puestos = [1, total]
+	for p in puestos:
+		var cierre: Dictionary = m.cierre_por_puesto(club, p, total)
 		var etiqueta := "Si terminas %dº" % p + (" (vas así)" if p == pos else "")
-		_texto(tarjeta, "%s: %s" % [etiqueta, Juego.dinero_corto(suma)], 22, DORADO if p == pos else Color.WHITE)
+		var texto := "%s: %s%s" % [etiqueta, "+" if int(cierre.neto) >= 0 else "", Juego.dinero_corto(int(cierre.neto))]
+		if int(cierre.retenido) > 0:
+			texto += " (tope)"
+		_texto(tarjeta, texto, 22, DORADO if p == pos else Color.WHITE)
 	_texto(tarjeta, "Más adelante también pagarán las copas y la Champions.", 18, GRIS)
 	_texto(tarjeta, "El límite de sueldos sube si el club gana fama (terminando más arriba de lo esperado).", 18, GRIS)
+
+
+func _ingresos(m, club: String, puesto: int) -> int:
+	var total := 0
+	for p in m.presupuesto_por_puesto(club, puesto, Juego.tabla_ordenada().size()):
+		total += int(p.monto)
+	return total
 
 
 func _tarjeta(padre: Control, etiqueta: String) -> VBoxContainer:

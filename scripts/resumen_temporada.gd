@@ -51,10 +51,11 @@ func _armar(r: Dictionary) -> void:
 	# Dinero para la próxima temporada (como en los juegos de mánager:
 	# la directiva da el presupuesto según el puesto final).
 	if r.has("presupuesto"):
-		tarjeta = _tarjeta(c, "PRESUPUESTO PARA LA PRÓXIMA TEMPORADA")
+		tarjeta = _tarjeta(c, "BALANCE DE LA TEMPORADA")
 		for p in r.presupuesto:
 			_texto(tarjeta, "%s: %s" % [p.concepto, Juego.dinero_corto(int(p.monto))], 22)
-		_texto(tarjeta, "La directiva te da %s." % Juego.dinero_corto(int(r.premio_final)), 26, DORADO)
+		var neto := int(r.premio_final)
+		_texto(tarjeta, ("Balance del año: +%s" if neto >= 0 else "Balance del año: %s") % Juego.dinero_corto(neto), 26, DORADO)
 		_texto(tarjeta, "Presupuesto total para fichar: %s" % Juego.dinero_corto(int(r.dinero_total)), 24, DORADO)
 		_texto(tarjeta, "Esta temporada gastaste %s en fichajes y vendiste por %s." % [
 			Juego.dinero_corto(int(r.get("gastado", 0))), Juego.dinero_corto(int(r.get("ingresado", 0)))], 20)

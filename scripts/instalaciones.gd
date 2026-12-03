@@ -116,6 +116,14 @@ static func costo(n: int) -> int:
 	return int(roundf(x / paso) * paso)
 
 
+## Lo que cuesta por temporada mantener el nivel actual.
+func mantenimiento(club: String) -> int:
+	var total := 0
+	for n in range(1, nivel(club)):
+		total += costo(n)
+	return int(roundf(total * I.MANTENIMIENTO / 100_000.0) * 100_000.0)
+
+
 func costo_mejora(club: String = "") -> int:
 	return costo(nivel(club if club != "" else J.nombre_club))
 

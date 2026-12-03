@@ -46,6 +46,8 @@ var premios_extra: Array = []
 var balance: Dictionary = {"gastado": 0, "ingresado": 0}
 ## Lo que pasó al terminar la temporada (para el resumen).
 var ultimo_cierre: Dictionary = {}
+## Sueldos pagados en esta temporada por cada club (se descuentan al cerrarla).
+var sueldos_temporada: Dictionary = {}
 
 # --- No se guarda ---
 ## Avisos para mostrar después de jugar una jornada.
@@ -255,6 +257,54 @@ func presupuesto_por_puesto(club: String, puesto: int, total: int) -> Array:
 	return partes
 
 
+## Lo que paga el club en sueldos en una temporada con la plantilla actual.
+func sueldos_anuales(club: String) -> int:
+	return int(masa_salarial(club) * E.SEMANAS_POR_TEMPORADA)
+
+
+## Fondo de sueldos de la directiva por temporada.
+func fondo_sueldos(club: String) -> int:
+	return int(limite_sueldos(club) * E.FONDO_SUELDOS * E.SEMANAS_POR_TEMPORADA)
+
+
+## Balance de fin de temporada si el club termina en "puesto":
+## ingresos, fondo de sueldos, sueldos, mantenimiento y tope de ahorro.
+## "sueldos": los pagados en la temporada (-1 = estimar con la masa actual).
+## Devuelve {partes: [{concepto, monto}], neto, retenido, final}.
+func cierre_por_puesto(club: String, puesto: int, total: int, sueldos: int = -1) -> Dictionary:
+	var partes := presupuesto_por_puesto(club, puesto, total)
+	var ingresos := 0
+	for p in partes:
+		ingresos += int(p.monto)
+	if sueldos < 0:
+		sueldos = sueldos_anuales(club)
+	partes.append({"concepto": "Fondo de sueldos de la directiva", "monto": fondo_sueldos(club)})
+	partes.append({"concepto": "Sueldos pagados", "monto": -sueldos})
+	var mant: int = J.instalaciones.mantenimiento(club)
+	if mant > 0:
+		partes.append({"concepto": "Mantenimiento de instalaciones", "monto": -mant})
+	var neto := 0
+	for p in partes:
+		neto += int(p.monto)
+	var tope := tope_ahorro(club, ingresos)
+	var final_ := dinero_de(club) + neto
+	var retenido := maxi(0, final_ - tope)
+	if retenido > 0:
+		partes.append({"concepto": "La directiva retiene lo que pasa del tope de ahorro", "monto": -retenido})
+		neto -= retenido
+		final_ -= retenido
+	return {"partes": partes, "neto": neto, "retenido": retenido, "final": final_, "tope": tope}
+
+
+## Máximo que puede tener un club en el presupuesto al cerrar la temporada.
+func tope_ahorro(club: String, ingresos: int = -1) -> int:
+	if ingresos < 0:
+		ingresos = 0
+		for p in presupuesto_por_puesto(club, 10, 20):
+			ingresos += int(p.monto)
+	return int(ingresos * E.TOPE_AHORRO)
+
+
 static func redondear_dinero(x: float) -> int:
 	var paso := 10_000.0
 	if x >= 10_000_000:
@@ -406,6 +456,7 @@ func nueva_carrera() -> void:
 	premios_extra = []
 	balance = {"gastado": 0, "ingresado": 0}
 	ultimo_cierre = {}
+	sueldos_temporada = {}
 	_iniciar_clubes()
 
 
@@ -1164,10 +1215,19 @@ func empezar_temporada(pretemporada: bool) -> void:
 			ronda_ia(1.0, E.IA_FICHAJES_VERANO)
 
 
+## Una jornada de sueldos de cada club de las ligas con clubes (se anotan y
+## se descuentan todos juntos en el balance de fin de temporada).
+func _pagar_sueldos() -> void:
+	var semanas: float = E.SEMANAS_POR_TEMPORADA / maxf(1.0, float(J.total_jornadas()))
+	for par in clubes_de_ligas():
+		sueldos_temporada[par.club] = int(sueldos_temporada.get(par.club, 0)) + int(masa_salarial(par.club) * semanas)
+
+
 ## Después de cada jornada: la IA se mueve si la ventana estaba abierta,
 ## vencen las ofertas viejas y se abre o cierra el mercado.
 func despues_de_jornada() -> void:
 	avisos = []
+	_pagar_sueldos()
 	var jugada: int = J.jornada - 1
 	var vencidas := ofertas.size()
 	ofertas = []
@@ -1281,15 +1341,13 @@ func fin_de_temporada(tabla: Array) -> Dictionary:
 	var total := tabla.size()
 	for i in total:
 		var club: String = tabla[i].nombre
-		var partes := presupuesto_por_puesto(club, i + 1, total)
-		var suma := 0
-		for p in partes:
-			suma += int(p.monto)
-		sumar_dinero(club, suma)
+		var cierre := cierre_por_puesto(club, i + 1, total, int(sueldos_temporada.get(club, 0)))
+		sumar_dinero(club, int(cierre.neto))
 		if club == J.nombre_club:
-			r.presupuesto = partes
+			r.presupuesto = cierre.partes
 	_actualizar_reputaciones(tabla)
 	premios_extra = []
+	sueldos_temporada = {}
 	_invalidar()
 	ultimo_cierre = r
 	return r
@@ -1379,7 +1437,7 @@ func guardar() -> Dictionary:
 	return {"presupuestos": presupuestos, "reputaciones": reputaciones, "limites": limites, "ofertas": ofertas,
 		"noticias": noticias, "negociaciones": negociaciones, "acuerdos": acuerdos,
 		"fichajes_ventana": fichajes_ventana, "premios_extra": premios_extra, "balance": balance,
-		"ultimo_cierre": ultimo_cierre}
+		"ultimo_cierre": ultimo_cierre, "sueldos_temporada": sueldos_temporada}
 
 
 func cargar(d: Dictionary) -> void:
@@ -1415,4 +1473,6 @@ func cargar(d: Dictionary) -> void:
 	var b: Dictionary = d.get("balance", {})
 	balance = {"gastado": int(b.get("gastado", 0)), "ingresado": int(b.get("ingresado", 0))}
 	ultimo_cierre = d.get("ultimo_cierre", {})
+	for k in d.get("sueldos_temporada", {}):
+		sueldos_temporada[k] = int(d.sueldos_temporada[k])
 	limpiar_cache()

@@ -58,6 +58,11 @@ const NIVEL_SIN_CLUB := 8
 const COSTO_BASE := 50_000
 const COSTO_CURVA := 0.1477
 
+## Mantenimiento por temporada: esta parte de todo lo que costó llegar al
+## nivel actual (se descuenta en el balance de fin de temporada).
+## Nivel 20 → ~0,1 M · 35 → ~1,2 M · 45 → ~5,5 M · 50 → ~11 M por año.
+const MANTENIMIENTO := 0.025
+
 # ============================================================ NIVEL INICIAL
 
 ## Nivel al empezar la carrera de los clubes de la Premier (estimado según
