@@ -18,6 +18,7 @@ const Paises = preload("res://datos/paises.gd")
 const Cal = preload("res://datos/calendario.gd")
 const IconoTrofeo = preload("res://scripts/icono_trofeo.gd")
 const EstanteTrofeos = preload("res://scripts/estante_trofeos.gd")
+const PantallaPartido = preload("res://scripts/partido.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -711,10 +712,28 @@ func _mostrar_mejores(comp: String) -> void:
 		i += 1
 
 
+## Jugar: abre la pantalla de partido (jugadas clave). Sin partidos que
+## jugar, simula como antes.
 func _al_tocar_jugar() -> void:
 	if Juego.temporada_terminada():
 		get_tree().change_scene_to_file("res://escenas/resumen_temporada.tscn")
 		return
+	var d := Juego.preparar_partido()
+	if d.is_empty():
+		_jugar_y_mostrar()
+		return
+	var pantalla := PantallaPartido.new()
+	add_child(pantalla)
+	pantalla.iniciar(d)
+	pantalla.terminado.connect(func(jugado: Dictionary):
+		Juego.partido_jugado = jugado
+		pantalla.queue_free()
+		_jugar_y_mostrar())
+
+
+## Juega tu próximo partido (con el marcador de la pantalla de partido, si
+## lo jugaste) y muestra el resultado.
+func _jugar_y_mostrar() -> void:
 	var r := Juego.jugar_partido_rapido()
 	if r.descanso:
 		%Resultado.text = "No te quedaban partidos: se jugó el resto de la temporada."

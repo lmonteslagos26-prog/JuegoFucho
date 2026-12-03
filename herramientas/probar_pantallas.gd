@@ -21,7 +21,7 @@ func _correr() -> void:
 	print(hub.get_node("%Puntos").text)
 	var partidos := 0
 	while not J.temporada_terminada():
-		hub._al_tocar_jugar()
+		hub._jugar_y_mostrar()
 		partidos += 1
 		if partidos in [1, 5, 20, 40]:
 			print("--- partido ", partidos, "\n", hub.get_node("%Resultado").text.left(300))
