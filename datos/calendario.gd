@@ -100,7 +100,7 @@ const CUPO_EXTRA_INICIAL := ["premier", "ext_espana"]
 
 ## Dinero que la directiva adelanta al subir (para fichar en verano) y pagos
 ## de "paracaídas" a los que bajan de la Premier (dos temporadas).
-const ADELANTO_ASCENSO := {"premier": 50000000, "championship": 3000000, "league_one": 400000}
+const ADELANTO_ASCENSO := {"premier": 70000000, "championship": 3000000, "league_one": 400000}
 const PARACAIDAS := [40000000, 30000000]
 
 ## Cuánto descansan en las copas los clubes de la IA. Probabilidad de que

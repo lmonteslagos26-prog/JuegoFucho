@@ -21,6 +21,9 @@ const GOLES_BASE_VISITA := 1.19
 const GOLES_COMPARTIDOS := 0.2
 ## Cuánto pesa cada punto de diferencia entre ataque y defensa rival.
 const SENSIBILIDAD := 0.07
+## Por liga: la Championship es más pareja que la Premier (cualquiera le
+## gana a cualquiera), así que ahí la diferencia de nivel pesa menos.
+const SENSIBILIDAD_LIGA := {"championship": 0.8}
 ## Qué tanto cambia un equipo de un día a otro (días buenos y malos).
 const VARIACION_DIA := 0.10
 ## 3 de cada 4 goles tienen asistencia.
