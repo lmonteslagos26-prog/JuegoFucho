@@ -31,6 +31,13 @@ const COMERCIAL_CURVA := 0.06
 const LIMITE_SUELDOS_HOLGURA := 1.25
 const LIMITE_SUELDOS_BASE := 600_000
 const LIMITE_SUELDOS_CURVA := 0.05
+## Al cambiar de liga el límite se ajusta a lo que paga la nueva liga:
+## × (sueldos nueva / sueldos vieja) ^ exponente (uno para subir y otro para bajar).
+## Ej.: de la Championship (0,3) a la Premier (1,0) → × 2,8; al revés → × 0,46
+## (los contratos traen rebaja por descenso, pero no tan grande).
+## Al subir a la Premier el límite es al menos el de un club de su fama ahí.
+const LIMITE_SUELDOS_SUBIDA := 0.85
+const LIMITE_SUELDOS_BAJADA := 0.65
 
 ## Jugadores que mira la IA en cada búsqueda (la mitad, los mejores; el
 ## resto al azar). Menos = más rápido; más = fichajes un poco mejores.
@@ -171,6 +178,16 @@ const PLANTILLA_MINIMA := 20
 ## Ej.: 95 → ~86, 80 → ~81, 60 → 74.
 const NIVEL_OBJETIVO_BASE := 74.0
 const NIVEL_OBJETIVO_POR_FAMA := 0.34
+## Pero nunca menos que la media de su liga + esto (negativo = un poco por
+## debajo). Así los recién ascendidos se refuerzan para competir.
+const NIVEL_OBJETIVO_LIGA := -2.0
+
+## Al descender, los jugadores que están muy por encima de la nueva liga
+## (media de la liga + DESCENSO_MEDIA_SOBRE_LIGA) se van con esta
+## probabilidad, hasta DESCENSO_VENTAS_MAXIMAS por club.
+const DESCENSO_MEDIA_SOBRE_LIGA := 5.0
+const DESCENSO_PROB_VENTA := 0.85
+const DESCENSO_VENTAS_MAXIMAS := 5
 
 ## Los grandes no le venden sus estrellas a un rival de su liga
 ## (salvo que les quede 1 año o menos de contrato).

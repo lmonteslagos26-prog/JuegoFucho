@@ -10,6 +10,7 @@ extends RefCounted
 ## Fechas, rondas y premios: datos/calendario.gd.
 
 const C = preload("res://datos/calendario.gd")
+const E = preload("res://datos/economia.gd")
 
 const LIGAS_INGLESAS := ["premier", "championship", "league_one"]
 const LIGA_FONDO := "ext_league_two"
@@ -1153,7 +1154,14 @@ func aplicar_movimientos(mov: Array) -> void:
 		var f_despues: float = m.factor_sueldos(x.hacia)
 		if m.limites.has(club) and f_antes > 0.0:
 			var l: Array = m.limites[club]
-			m.limites[club] = [int(float(l[0]) * sqrt(f_despues / f_antes)), l[1]]
+			var exponente: float = E.LIMITE_SUELDOS_SUBIDA if f_despues > f_antes else E.LIMITE_SUELDOS_BAJADA
+			m.limites[club] = [int(float(l[0]) * pow(f_despues / f_antes, exponente)), l[1]]
+			# Al subir a la Premier, al menos lo que pagaría un club de su fama ahí.
+			if x.hacia == "premier" and f_despues > f_antes:
+				var rep: float = m.info_club(club).rep
+				var minimo := int(E.LIMITE_SUELDOS_BASE * exp(E.LIMITE_SUELDOS_CURVA * (rep - 60.0)) * f_despues)
+				if m.limite_sueldos(club) < minimo:
+					m.limites[club] = [minimo, rep]
 		if C.ADELANTO_ASCENSO.has(x.hacia) and x.como.begins_with("asciende"):
 			var monto: int = C.ADELANTO_ASCENSO[x.hacia]
 			m.sumar_dinero(club, monto)
@@ -1162,6 +1170,9 @@ func aplicar_movimientos(mov: Array) -> void:
 		if x.hacia == "premier":
 			paracaidas.erase(club)
 	m.recargar_mundo()
+	for x in mov:
+		if x.desde == "premier" and not str(x.hacia).begins_with("ext_"):
+			m.ventas_por_descenso(x.club)
 
 
 func _pagar_paracaidas() -> void:

@@ -819,7 +819,8 @@ func _goles_esperados(equipo: Dictionary, rival: Dictionary, local: bool, ref: S
 	var diferencia := (fuerza_equipo(equipo, "ataque") - _promedio_liga("ataque", ref)) \
 		- (fuerza_equipo(rival, "defensa") - _promedio_liga("defensa", ref))
 	var dia := exp(randfn(0.0, A.VARIACION_DIA))
-	return base * exp(A.SENSIBILIDAD * diferencia) * dia * tacticas.factor_estilo(equipo, rival)
+	var sensibilidad: float = A.SENSIBILIDAD * float(A.SENSIBILIDAD_LIGA.get(ref, 1.0))
+	return base * exp(sensibilidad * diferencia) * dia * tacticas.factor_estilo(equipo, rival)
 
 
 ## Ataque o defensa de un equipo en el partido (en la escala de la media):

@@ -165,6 +165,7 @@ func info_club(club: String) -> Dictionary:
 
 func limpiar_cache() -> void:
 	_cache_info.clear()
+	_cache_media_liga.clear()
 	_por_puesto.clear()
 
 
@@ -992,7 +993,47 @@ func _clubes_ia() -> Array:
 
 ## Nivel (media del 11) que un club quiere tener según su fama.
 func nivel_objetivo(club: String) -> float:
-	return E.NIVEL_OBJETIVO_BASE + (info_club(club).rep - 60.0) * E.NIVEL_OBJETIVO_POR_FAMA
+	var info := info_club(club)
+	var por_fama: float = E.NIVEL_OBJETIVO_BASE + (info.rep - 60.0) * E.NIVEL_OBJETIVO_POR_FAMA
+	# Nadie quiere ser el más débil de su liga: un recién ascendido busca
+	# acercarse al nivel de su nueva división aunque todavía sea poco famoso.
+	if info.exterior or str(info.liga) == "":
+		return por_fama
+	return maxf(por_fama, media_liga(str(info.liga)) + E.NIVEL_OBJETIVO_LIGA)
+
+
+var _cache_media_liga: Dictionary = {}
+
+
+## Media del 11 de los clubes de una liga (se guarda un rato).
+func media_liga(id_liga: String) -> float:
+	if not _cache_media_liga.has(id_liga):
+		_cache_media_liga[id_liga] = J.media_de_la_liga(id_liga)
+	return _cache_media_liga[id_liga]
+
+
+## Al bajar de división los mejores jugadores no se quedan: tienen cláusulas
+## de descenso y se van a clubes de su nivel. El club se queda con la plata.
+func ventas_por_descenso(club: String) -> void:
+	if es_tu_club(club) or es_exterior(club):
+		return
+	var info := info_club(club)
+	var tope: float = media_liga(str(info.liga)) + E.DESCENSO_MEDIA_SOBRE_LIGA
+	var lista: Array = J.plantilla(info.liga, club).duplicate()
+	lista.sort_custom(func(a, b): return a.media > b.media)
+	var vendidos := 0
+	for j in lista:
+		if vendidos >= E.DESCENSO_VENTAS_MAXIMAS or j.media < tope:
+			break
+		if str(j.get("cedido_de", "")) != "" or not _puede_salir(club, j) or randf() > E.DESCENSO_PROB_VENTA:
+			continue
+		var antes: String = str(j.club)
+		_vender_afuera(j)
+		if str(j.club) != antes:
+			vendidos += 1
+		else:
+			j.transferible = true
+	_invalidar()
 
 
 ## Jugadores que se pueden fichar, por puesto (incluye libres).
@@ -1066,6 +1107,10 @@ func _buscar_candidato(club: String, nec: Dictionary) -> Dictionary:
 	if faltan > 0 and nec.prioridad < 10.0:
 		var suplente := {"media": datos.nivel - 7.0, "edad": 24}
 		hueco -= sueldo_base(suplente, club) * faltan
+	# Con la plantilla corta siempre se puede traer un suplente barato,
+	# aunque el club esté pasado del límite de sueldos (p. ej. al descender).
+	if nec.prioridad >= 10.0 or int(datos.cantidad) < E.PLANTILLA_MINIMA:
+		hueco = maxi(hueco, sueldo_base({"media": float(datos.nivel) - 6.0, "edad": 24}, club))
 	var opciones := []
 	var posibles := []
 	for j in _candidatos(nec.pos):
