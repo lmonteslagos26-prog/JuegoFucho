@@ -204,13 +204,14 @@ func _abrir_vitrina(tipo: String = "club") -> void:
 		return
 	# Siempre al menos 5 estantes: los que sobran quedan vacíos, como un mueble real.
 	for i in range(lista.size(), 5):
-		lista.append(["", 0, ""])
+		lista.append(["", 0, "", []])
 	for t in lista:
 		var nombre := _etiqueta("%s  ×%d" % [t[0], t[1]] if int(t[1]) > 0 else " ", 22, DORADO)
 		estantes.add_child(nombre)
 		var estante := EstanteTrofeos.new()
 		estante.comp = str(t[2])
 		estante.cantidad = int(t[1])
+		estante.etiquetas = t[3]
 		estante.custom_minimum_size = Vector2(0, 70)
 		estante.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		estantes.add_child(estante)

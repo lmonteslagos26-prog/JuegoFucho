@@ -47,6 +47,8 @@ var resumen_final: Dictionary = {}
 var palmares: Array = []
 ## Títulos ganados en esta partida por cada club: {club: {comp: cantidad}}
 var titulos_partida: Dictionary = {}
+## Año (fin de temporada) de cada uno de esos títulos: {club: {comp: [2027, ...]}}
+var anios_partida: Dictionary = {}
 ## Mercado de fichajes y dinero de todos los clubes (scripts/mercado.gd).
 var mercado = Mercado.new(self)
 ## Tu táctica, la energía y las lesiones (scripts/tacticas.gd).
@@ -81,6 +83,7 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String 
 	dinero = dinero_inicial
 	palmares = []
 	titulos_partida = {}
+	anios_partida = {}
 	miembros = {}
 	niveles_ext = {}
 	temp = Temporada.new(self)
@@ -1627,6 +1630,16 @@ func _sumar_titulos_partida() -> void:
 		if not titulos_partida.has(club):
 			titulos_partida[club] = {}
 		titulos_partida[club][comp] = int(titulos_partida[club].get(comp, 0)) + 1
+		if not anios_partida.has(club):
+			anios_partida[club] = {}
+		if not anios_partida[club].has(comp):
+			anios_partida[club][comp] = []
+		anios_partida[club][comp].append(anio_fin_temporada())
+
+
+## Año en que termina la temporada (la 1.ª, 2026-27, termina en 2027).
+func anio_fin_temporada(t: int = -1) -> int:
+	return anio_inicial() + (temporada if t < 0 else t)
 
 
 func nombre_trofeo(comp: String) -> String:
@@ -1635,28 +1648,43 @@ func nombre_trofeo(comp: String) -> String:
 
 ## Vitrina de un club: [[nombre, cantidad, comp], ...] (históricos + esta partida).
 func trofeos_club(club: String) -> Array:
-	var hist: Dictionary = PalmaresHistorico.de(club)
 	var lista := []
 	for comp in PalmaresHistorico.COMPETICIONES:
-		lista.append([nombre_trofeo(comp), int(hist[comp]) + int(titulos_partida.get(club, {}).get(comp, 0)), comp])
+		var anios: Array = PalmaresHistorico.anios(club, comp).duplicate()
+		anios.append_array(anios_partida.get(club, {}).get(comp, []))
+		var n: int = PalmaresHistorico.anios(club, comp).size() + int(titulos_partida.get(club, {}).get(comp, 0))
+		lista.append([nombre_trofeo(comp), n, comp, _etiquetas_temporadas(anios, n)])
 	return lista
 
 
 ## Vitrina del mánager: lo ganado en esta carrera (los ascensos no cuentan).
 func trofeos_manager() -> Array:
-	var cuenta := {}
+	var anios := {}
 	for p in palmares:
 		var t := str(p.get("titulo", ""))
 		if t != "" and not t.begins_with("Ascenso"):
-			cuenta[t] = int(cuenta.get(t, 0)) + 1
+			if not anios.has(t):
+				anios[t] = []
+			anios[t].append(anio_fin_temporada(int(p.get("temporada", temporada))))
 	var lista := []
 	for comp in PalmaresHistorico.COMPETICIONES:
 		var n := nombre_trofeo(comp)
-		lista.append([n, int(cuenta.get(n, 0)), comp])
-		cuenta.erase(n)
-	for t in cuenta:
-		lista.append([t, cuenta[t], ""])
+		var a: Array = anios.get(n, [])
+		lista.append([n, a.size(), comp, _etiquetas_temporadas(a, a.size())])
+		anios.erase(n)
+	for t in anios:
+		lista.append([t, anios[t].size(), "", _etiquetas_temporadas(anios[t], anios[t].size())])
 	return lista
+
+
+## ["2019-20", ...] ordenadas; si faltan años (partidas viejas) dice "Esta partida".
+func _etiquetas_temporadas(anios: Array, total: int) -> Array:
+	var orden := anios.map(func(a): return int(a))
+	orden.sort()
+	var r: Array = orden.map(func(a): return PalmaresHistorico.temporada(a))
+	while r.size() < total:
+		r.append("Esta partida")
+	return r
 
 
 func guardar_partida() -> void:
@@ -1675,6 +1703,7 @@ func guardar_partida() -> void:
 		"resumen_final": resumen_final,
 		"palmares": palmares,
 		"titulos_partida": titulos_partida,
+		"anios_partida": anios_partida,
 		"formas": formas,
 		"version": 3,
 		"temp": temp.guardar(),
@@ -1728,6 +1757,13 @@ func cargar_partida() -> bool:
 			titulos_partida[str(club)] = {}
 			for comp in tp[club]:
 				titulos_partida[str(club)][str(comp)] = int(tp[club][comp])
+	anios_partida = {}
+	var ap = datos.get("anios_partida", {})
+	if typeof(ap) == TYPE_DICTIONARY:
+		for club in ap:
+			anios_partida[str(club)] = {}
+			for comp in ap[club]:
+				anios_partida[str(club)][str(comp)] = Array(ap[club][comp]).map(func(x): return int(x))
 	miembros = {}
 	var mi = datos.get("miembros", {})
 	if typeof(mi) == TYPE_DICTIONARY:
