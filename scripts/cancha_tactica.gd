@@ -18,12 +18,20 @@ func _ubicar() -> void:
 		if not hijo is Control or i >= posiciones.size():
 			continue
 		var p: Array = posiciones[i]
+		hijo.size = tam_ficha()
 		var medio: Vector2 = hijo.size / 2.0
 		var centro := Vector2(p[0] * size.x, p[1] * size.y)
 		centro.x = clampf(centro.x, medio.x + 4, size.x - medio.x - 4)
 		centro.y = clampf(centro.y, medio.y + 4, size.y - medio.y - 4)
 		hijo.position = centro - medio
 		i += 1
+
+
+## Tamaño de cada ficha según la cancha: caben 5 a lo ancho (línea de 5).
+func tam_ficha() -> Vector2:
+	var ancho := minf(size.x * 0.2, 124.0)
+	var alto := minf(size.y * 0.105, ancho * 1.05)
+	return Vector2(ancho, maxf(alto, 40.0))
 
 
 func _draw() -> void:
