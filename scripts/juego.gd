@@ -16,6 +16,7 @@ const Instalaciones = preload("res://scripts/instalaciones.gd")
 const Paises = preload("res://datos/paises.gd")
 const Temporada = preload("res://scripts/temporada.gd")
 const Cal = preload("res://datos/calendario.gd")
+const PalmaresHistorico = preload("res://datos/palmares_historico.gd")
 
 ## Liga donde empieza quien crea su propio club (la más baja).
 const LIGA_INICIAL := "division5"
@@ -44,6 +45,8 @@ var resultados: Array = []
 var resumen_final: Dictionary = {}
 ## Títulos ganados en toda la carrera: {temporada, titulo}
 var palmares: Array = []
+## Títulos ganados en esta partida por cada club: {club: {comp: cantidad}}
+var titulos_partida: Dictionary = {}
 ## Mercado de fichajes y dinero de todos los clubes (scripts/mercado.gd).
 var mercado = Mercado.new(self)
 ## Tu táctica, la energía y las lesiones (scripts/tacticas.gd).
@@ -77,6 +80,7 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String 
 	temporada = 1
 	dinero = dinero_inicial
 	palmares = []
+	titulos_partida = {}
 	miembros = {}
 	niveles_ext = {}
 	temp = Temporada.new(self)
@@ -1493,6 +1497,7 @@ func _cerrar_temporada() -> void:
 	var total := filas.size()
 	var fila: Dictionary = tabla.get(nombre_club, fila_vacia())
 	var titulos := []
+	_sumar_titulos_partida()
 	if pos == 1:
 		titulos.append(str(liga_actual().nombre))
 		palmares.append({"temporada": temporada, "titulo": str(liga_actual().nombre)})
@@ -1606,6 +1611,54 @@ func formatear_dinero(cantidad: int) -> String:
 	return "$ " + texto + con_puntos
 
 
+## Suma los campeones de esta temporada (ligas y copas) a la vitrina de cada club.
+func _sumar_titulos_partida() -> void:
+	var ganadores := {}
+	for id in PalmaresHistorico.COMPETICIONES:
+		if Temporada.COPAS.has(id):
+			ganadores[id] = str(temp.copas.get(id, {}).get("campeon", ""))
+		else:
+			var filas := tabla_ordenada(id)
+			ganadores[id] = str(filas[0].nombre) if not filas.is_empty() and int(filas[0].get("pj", 0)) > 0 else ""
+	for comp in ganadores:
+		var club: String = ganadores[comp]
+		if club == "":
+			continue
+		if not titulos_partida.has(club):
+			titulos_partida[club] = {}
+		titulos_partida[club][comp] = int(titulos_partida[club].get(comp, 0)) + 1
+
+
+func nombre_trofeo(comp: String) -> String:
+	return temp.nombre_comp(comp)
+
+
+## Vitrina de un club: [[nombre, cantidad], ...] (históricos + esta partida).
+func trofeos_club(club: String) -> Array:
+	var hist: Dictionary = PalmaresHistorico.de(club)
+	var lista := []
+	for comp in PalmaresHistorico.COMPETICIONES:
+		lista.append([nombre_trofeo(comp), int(hist[comp]) + int(titulos_partida.get(club, {}).get(comp, 0))])
+	return lista
+
+
+## Vitrina del mánager: lo ganado en esta carrera (los ascensos no cuentan).
+func trofeos_manager() -> Array:
+	var cuenta := {}
+	for p in palmares:
+		var t := str(p.get("titulo", ""))
+		if t != "" and not t.begins_with("Ascenso"):
+			cuenta[t] = int(cuenta.get(t, 0)) + 1
+	var lista := []
+	for comp in PalmaresHistorico.COMPETICIONES:
+		var n := nombre_trofeo(comp)
+		lista.append([n, int(cuenta.get(n, 0))])
+		cuenta.erase(n)
+	for t in cuenta:
+		lista.append([t, cuenta[t]])
+	return lista
+
+
 func guardar_partida() -> void:
 	var datos := {
 		"nombre_club": nombre_club,
@@ -1621,6 +1674,7 @@ func guardar_partida() -> void:
 		"resultados": resultados,
 		"resumen_final": resumen_final,
 		"palmares": palmares,
+		"titulos_partida": titulos_partida,
 		"formas": formas,
 		"version": 3,
 		"temp": temp.guardar(),
@@ -1667,6 +1721,13 @@ func cargar_partida() -> bool:
 			"gf": int(r.gf), "gc": int(r.gc), "comp": str(r.get("comp", liga_id)), "dia": int(r.get("dia", 0))})
 	resumen_final = datos.get("resumen_final", {}) if typeof(datos.get("resumen_final")) == TYPE_DICTIONARY else {}
 	palmares = datos.get("palmares", []) if typeof(datos.get("palmares")) == TYPE_ARRAY else []
+	titulos_partida = {}
+	var tp = datos.get("titulos_partida", {})
+	if typeof(tp) == TYPE_DICTIONARY:
+		for club in tp:
+			titulos_partida[str(club)] = {}
+			for comp in tp[club]:
+				titulos_partida[str(club)][str(comp)] = int(tp[club][comp])
 	miembros = {}
 	var mi = datos.get("miembros", {})
 	if typeof(mi) == TYPE_DICTIONARY:
