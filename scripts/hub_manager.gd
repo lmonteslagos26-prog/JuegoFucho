@@ -72,7 +72,7 @@ func _actualizar_datos() -> void:
 		%Puntos.text += "\nEl mercado de fichajes está abierto."
 		var n: int = Juego.mercado.ofertas_por_tus_jugadores().size()
 		if n > 0:
-			%Puntos.text += " Tienes %d oferta%s por tus jugadores (Fichajes → Ofertas)." % [n, "" if n == 1 else "s"]
+			%Puntos.text += " Tienes %d oferta%s por tus jugadores (Fichajes » Ofertas)." % [n, "" if n == 1 else "s"]
 	%Texto.text = Juego.texto_objetivo()
 	if Juego.proximo_rival != "" and not Juego.temporada_terminada():
 		var tt = Juego.tacticas
@@ -167,7 +167,7 @@ func _abrir_vitrina(tipo: String = "") -> void:
 			nota.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			col.add_child(nota)
 		var volver := Button.new()
-		volver.text = "◀ Volver"
+		volver.text = "Volver"
 		volver.custom_minimum_size = Vector2(0, 72)
 		volver.pressed.connect(cambiar.bind(""))
 		col.add_child(volver)
@@ -507,8 +507,12 @@ func _selector_comp(comp: String) -> HBoxContainer:
 	caja.set_content_margin_all(4)
 	for paso in [-1, 1]:
 		var flecha := Button.new()
-		flecha.text = "◀" if paso < 0 else "▶"
+		# Triángulo dibujado (la letra del juego no trae el símbolo ◀ ▶).
 		flecha.flat = true
+		flecha.draw.connect(func():
+			var c := flecha.size / 2.0
+			var d: float = 10.0 * paso
+			flecha.draw_colored_polygon(PackedVector2Array([c + Vector2(d, 0), c + Vector2(-d, -12), c + Vector2(-d, 12)]), DORADO))
 		flecha.custom_minimum_size = Vector2(52, 44)
 		flecha.add_theme_font_size_override("font_size", 22)
 		flecha.add_theme_color_override("font_color", DORADO)
@@ -623,7 +627,7 @@ func _mostrar_rondas(comp: String) -> void:
 		%ListaSeccion.add_child(_fila(["Todavía no empieza."], [0]))
 		return
 	if c.campeon != "":
-		%ListaSeccion.add_child(_etiqueta("🏆 Campeón: %s" % c.campeon, 26, DORADO))
+		%ListaSeccion.add_child(_etiqueta("Campeón: %s" % c.campeon, 26, DORADO))
 	var datos: Dictionary = Juego.temp._datos_copa(comp)
 	if not c.llaves.is_empty() and int(c.ronda) < datos.rondas.size():
 		var ronda: Dictionary = datos.rondas[c.ronda]

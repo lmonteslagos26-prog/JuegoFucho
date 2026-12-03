@@ -1351,7 +1351,7 @@ func despues_de_jornada() -> void:
 func _abrir_invierno() -> void:
 	var terminan: int = J.plantilla_de(J.nombre_club).filter(func(j): return anios_contrato(j) == 0 and j.get("cedido_de", "") == "").size()
 	if terminan > 0:
-		avisos.append("%d jugador%s termina%s contrato este año: si no renuevan, se van gratis (Fichajes → Mi club)." % [
+		avisos.append("%d jugador%s termina%s contrato este año: si no renuevan, se van gratis (Fichajes » Mi club)." % [
 			terminan, "" if terminan == 1 else "es", "" if terminan == 1 else "n"])
 	negociaciones = {}
 	acuerdos = {}

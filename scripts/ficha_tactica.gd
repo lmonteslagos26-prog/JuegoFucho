@@ -97,7 +97,7 @@ func _draw() -> void:
 
 	var lesion: int = datos.get("lesion", 0)
 	if lesion > 0:
-		_texto_que_quepa(fuente, "✚ Lesión %d j." % lesion, h * 0.9, int(h * 0.15), Color(0.91, 0.3, 0.24))
+		_texto_que_quepa(fuente, "Lesión %d j." % lesion, h * 0.9, int(h * 0.15), Color(0.91, 0.3, 0.24))
 		return
 	var e: float = datos.get("energia", 100.0)
 	var barra := Rect2(size.x * 0.1, h * 0.78, size.x * 0.8, maxf(5.0, h * 0.1))
