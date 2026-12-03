@@ -289,8 +289,7 @@ func _etiqueta(texto: String, tam: int, color: Color) -> Label:
 
 
 ## Competiciones que se pueden mirar en la sección Tabla.
-const COMPETICIONES := [["premier", "Premier"], ["championship", "Championship"], ["league_one", "Liga Uno"],
-	["fa_cup", "Copa FA"], ["copa_liga", "Copa Liga"], ["champions", "Champions"]]
+const COPAS_TABLA := [["fa_cup", "Copa FA"], ["copa_liga", "Copa Liga"], ["champions", "Champions"]]
 const VERDE := Color(0.45, 0.85, 0.5)
 const AMARILLO := Color(0.95, 0.85, 0.4)
 const ROJO := Color(0.95, 0.45, 0.4)
@@ -318,12 +317,9 @@ func _botonera(opciones: Array, elegida: String, al_tocar: Callable) -> HFlowCon
 func _mostrar_tabla() -> void:
 	var comp := _comp_tabla if _comp_tabla != "" else Juego.liga_id
 	var es_copa: bool = comp in ["fa_cup", "copa_liga", "champions"]
-	var opciones := COMPETICIONES.duplicate()
 	if not Juego.temp.ligas.has(comp) and not es_copa:
 		comp = Juego.liga_id
-	if not COMPETICIONES.any(func(o): return o[0] == Juego.liga_id):
-		opciones.push_front([Juego.liga_id, Juego.nombre_division()])
-	%ListaSeccion.add_child(_botonera(opciones, comp, _cambiar_comp_tabla))
+	%ListaSeccion.add_child(_selector_comp(comp))
 	var vistas := [["Tabla", "Tabla"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"], ["Mejores", "Mejores"]]
 	if comp == "champions":
 		vistas = [["Tabla", "Fase de liga"], ["Rondas", "Eliminatorias"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"]]
@@ -354,6 +350,57 @@ func _mostrar_tabla() -> void:
 				_mostrar_tabla_champions()
 			else:
 				_mostrar_posiciones(comp)
+
+
+## Competiciones de la Tabla en orden: las divisiones (D1, D2, D3...) y
+## después las copas. Cada una es [id, texto corto].
+func _competiciones_tabla() -> Array:
+	var lista := []
+	var n := 1
+	for id in Juego.temp.ligas_jugadas():
+		if Juego.temp.ligas.has(id):
+			lista.append([id, "D%d" % n])
+			n += 1
+	for c in COPAS_TABLA:
+		lista.append(c)
+	return lista
+
+
+## Selector pequeño "◀ D1 ▶": las flechas pasan a la división de arriba o
+## de abajo (y después a las copas).
+func _selector_comp(comp: String) -> HBoxContainer:
+	var lista := _competiciones_tabla()
+	var i := maxi(0, lista.map(func(o): return o[0]).find(comp))
+	var fila := HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.add_theme_constant_override("separation", 8)
+	var caja := StyleBoxFlat.new()
+	caja.bg_color = Color(1, 1, 1, 0.06)
+	caja.border_color = Color(DORADO, 0.6)
+	caja.set_border_width_all(2)
+	caja.set_corner_radius_all(10)
+	caja.set_content_margin_all(4)
+	for paso in [-1, 1]:
+		var flecha := Button.new()
+		flecha.text = "◀" if paso < 0 else "▶"
+		flecha.flat = true
+		flecha.custom_minimum_size = Vector2(52, 44)
+		flecha.add_theme_font_size_override("font_size", 22)
+		flecha.add_theme_color_override("font_color", DORADO)
+		flecha.pressed.connect(func():
+			_cambiar_comp_tabla(lista[(i + paso + lista.size()) % lista.size()][0]))
+		fila.add_child(flecha)
+		if paso < 0:
+			var actual := Label.new()
+			actual.text = lista[i][1]
+			actual.custom_minimum_size = Vector2(120, 40)
+			actual.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			actual.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			actual.add_theme_font_size_override("font_size", 22)
+			actual.add_theme_color_override("font_color", DORADO)
+			actual.add_theme_stylebox_override("normal", caja)
+			fila.add_child(actual)
+	return fila
 
 
 func _cambiar_comp_tabla(comp: String) -> void:
