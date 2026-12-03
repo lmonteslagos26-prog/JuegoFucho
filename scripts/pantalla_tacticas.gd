@@ -72,9 +72,13 @@ func mostrar(pagina: Control) -> void:
 	col.add_theme_constant_override("separation", 6)
 	filas.add_child(col)
 
+	# Formación y 11 automático
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 6)
 	var opciones := OptionButton.new()
-	opciones.custom_minimum_size = Vector2(0, 56)
-	opciones.add_theme_font_size_override("font_size", 22)
+	opciones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opciones.custom_minimum_size = Vector2(0, 48)
+	opciones.add_theme_font_size_override("font_size", 19)
 	opciones.clip_text = true
 	var k := 0
 	for f in tt.formaciones():
@@ -88,23 +92,13 @@ func mostrar(pagina: Control) -> void:
 		elegida = {}
 		tt.cambiar_formacion(str(opciones.get_item_metadata(i)))
 		_refrescar())
-	col.add_child(opciones)
-
-	# Estilo: Balanceado → Ofensivo → Defensivo → Balanceado (índices 1, 2, 0)
-	col.add_child(_boton_ciclico("Estilo", tt.nombre_estilo(int(tt.tactica.estilo)), func():
-		tt.tactica.estilo = (int(tt.tactica.estilo) + 1) % 3))
-	col.add_child(_texto(TEXTO_ESTILO[int(tt.tactica.estilo)], 16, GRIS))
-	# Esfuerzo: Normal → Alto → Bajo → Normal (índices 1, 2, 0)
-	col.add_child(_boton_ciclico("Esfuerzo", tt.nombre_esfuerzo(int(tt.tactica.esfuerzo)), func():
-		tt.tactica.esfuerzo = (int(tt.tactica.esfuerzo) + 1) % 3))
-	col.add_child(_texto(TEXTO_ESFUERZO[int(tt.tactica.esfuerzo)], 16, GRIS))
-
+	fila.add_child(opciones)
 	var auto := Button.new()
-	auto.text = "11 automático"
+	auto.text = "Auto"
 	auto.toggle_mode = true
 	auto.button_pressed = bool(tt.tactica.auto)
-	auto.custom_minimum_size = Vector2(0, 52)
-	auto.add_theme_font_size_override("font_size", 20)
+	auto.custom_minimum_size = Vector2(80, 48)
+	auto.add_theme_font_size_override("font_size", 18)
 	if tt.tactica.auto:
 		_marcar(auto)
 	auto.toggled.connect(func(si):
@@ -115,7 +109,17 @@ func mostrar(pagina: Control) -> void:
 			tt.tactica.auto = false
 		Juego.guardar_partida()
 		_refrescar())
-	col.add_child(auto)
+	fila.add_child(auto)
+	col.add_child(fila)
+
+	# Estilo: Balanceado → Ofensivo → Defensivo; Esfuerzo: Normal → Alto → Bajo
+	var botones := HBoxContainer.new()
+	botones.add_theme_constant_override("separation", 6)
+	botones.add_child(_boton_ciclico("ESTILO", tt.nombre_estilo(int(tt.tactica.estilo)),
+		TEXTO_ESTILO[int(tt.tactica.estilo)], func(): tt.tactica.estilo = (int(tt.tactica.estilo) + 1) % 3))
+	botones.add_child(_boton_ciclico("ESFUERZO", tt.nombre_esfuerzo(int(tt.tactica.esfuerzo)),
+		TEXTO_ESFUERZO[int(tt.tactica.esfuerzo)], func(): tt.tactica.esfuerzo = (int(tt.tactica.esfuerzo) + 1) % 3))
+	col.add_child(botones)
 
 	var cansados := 0
 	var lesionados := 0
@@ -131,7 +135,7 @@ func mostrar(pagina: Control) -> void:
 		info += "\n⚠ %d lesionado%s en el 11" % [lesionados, "" if lesionados == 1 else "s"]
 	if cansados > 0:
 		info += "\n⚠ %d con poca energía" % cansados
-	col.add_child(_texto(info, 18, Color.WHITE))
+	col.add_child(_texto(info, 16, GRIS))
 
 	col.add_child(_titulo("SUPLENTES"))
 	var banco = Banco.new()
@@ -181,18 +185,27 @@ func _texto(texto: String, tam: int, color: Color) -> Label:
 	return l
 
 
-## Botón que pasa a la opción siguiente con cada toque.
-func _boton_ciclico(nombre: String, valor: String, siguiente: Callable) -> Button:
+## Botón que pasa a la opción siguiente con cada toque, con su nombre
+## arriba. Al mantenerlo apretado muestra qué hace la opción.
+func _boton_ciclico(nombre: String, valor: String, ayuda: String, siguiente: Callable) -> VBoxContainer:
+	var caja := VBoxContainer.new()
+	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caja.add_theme_constant_override("separation", 2)
+	var t := _texto(nombre, 14, DORADO)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caja.add_child(t)
 	var b := Button.new()
-	b.text = "%s: %s" % [nombre, valor]
-	b.custom_minimum_size = Vector2(0, 56)
-	b.add_theme_font_size_override("font_size", 22)
+	b.text = valor
+	b.tooltip_text = ayuda
+	b.custom_minimum_size = Vector2(0, 46)
+	b.add_theme_font_size_override("font_size", 18)
 	_marcar(b)
 	b.pressed.connect(func():
 		siguiente.call()
 		Juego.guardar_partida()
 		_refrescar())
-	return b
+	caja.add_child(b)
+	return caja
 
 
 ## Una ficha se soltó sobre otra: se cambian.
