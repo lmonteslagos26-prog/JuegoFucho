@@ -1633,12 +1633,12 @@ func nombre_trofeo(comp: String) -> String:
 	return temp.nombre_comp(comp)
 
 
-## Vitrina de un club: [[nombre, cantidad], ...] (históricos + esta partida).
+## Vitrina de un club: [[nombre, cantidad, comp], ...] (históricos + esta partida).
 func trofeos_club(club: String) -> Array:
 	var hist: Dictionary = PalmaresHistorico.de(club)
 	var lista := []
 	for comp in PalmaresHistorico.COMPETICIONES:
-		lista.append([nombre_trofeo(comp), int(hist[comp]) + int(titulos_partida.get(club, {}).get(comp, 0))])
+		lista.append([nombre_trofeo(comp), int(hist[comp]) + int(titulos_partida.get(club, {}).get(comp, 0)), comp])
 	return lista
 
 
@@ -1652,10 +1652,10 @@ func trofeos_manager() -> Array:
 	var lista := []
 	for comp in PalmaresHistorico.COMPETICIONES:
 		var n := nombre_trofeo(comp)
-		lista.append([n, int(cuenta.get(n, 0))])
+		lista.append([n, int(cuenta.get(n, 0)), comp])
 		cuenta.erase(n)
 	for t in cuenta:
-		lista.append([t, cuenta[t]])
+		lista.append([t, cuenta[t], ""])
 	return lista
 
 

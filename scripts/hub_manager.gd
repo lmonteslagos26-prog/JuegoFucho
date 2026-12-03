@@ -17,6 +17,7 @@ const Bandera = preload("res://scripts/bandera.gd")
 const Paises = preload("res://datos/paises.gd")
 const Cal = preload("res://datos/calendario.gd")
 const IconoTrofeo = preload("res://scripts/icono_trofeo.gd")
+const EstanteTrofeos = preload("res://scripts/estante_trofeos.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -104,111 +105,115 @@ func _crear_boton_trofeos() -> void:
 	icono.offset_bottom = -8
 	icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boton.add_child(icono)
-	boton.pressed.connect(_abrir_vitrina)
+	boton.pressed.connect(_abrir_vitrina.bind("club"))
 	var fila: Node = %BotonMenu.get_parent()
 	fila.add_child(boton)
 	fila.move_child(boton, %BotonMenu.get_index())
 
 
-## Ventana de la vitrina: primero se elige "del club" o "como mánager".
-func _abrir_vitrina(tipo: String = "") -> void:
-	var fondo := ColorRect.new()
-	fondo.color = Color(0, 0, 0, 0.75)
-	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(fondo)
-	var centro := CenterContainer.new()
-	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fondo.add_child(centro)
-	var carta := PanelContainer.new()
-	carta.custom_minimum_size = Vector2(620, 0)
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.09, 0.15, 0.24)
-	estilo.border_color = DORADO
-	estilo.set_border_width_all(4)
-	estilo.set_corner_radius_all(28)
-	for lado in ["content_margin_left", "content_margin_right", "content_margin_top", "content_margin_bottom"]:
-		estilo.set(lado, 30)
-	carta.add_theme_stylebox_override("panel", estilo)
-	centro.add_child(carta)
+## Pantalla completa de la vitrina: arriba se elige "Del club" o "Como
+## mánager"; abajo, un mueble con un estante por competición ganada y una
+## copa dibujada por cada título.
+func _abrir_vitrina(tipo: String = "club") -> void:
+	var pantalla := ColorRect.new()
+	pantalla.name = "Vitrina"
+	pantalla.color = Color(0.059, 0.106, 0.176)
+	pantalla.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(pantalla)
+	var margen := MarginContainer.new()
+	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for lado in ["margin_left", "margin_right"]:
+		margen.add_theme_constant_override(lado, 20)
+	margen.add_theme_constant_override("margin_top", 44)
+	margen.add_theme_constant_override("margin_bottom", 24)
+	pantalla.add_child(margen)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 18)
-	carta.add_child(col)
-	var cambiar := func(nuevo: String) -> void:
-		fondo.queue_free()
-		_abrir_vitrina(nuevo)
+	col.add_theme_constant_override("separation", 16)
+	margen.add_child(col)
 
-	if tipo == "":
-		var titulo := _etiqueta("Vitrina de trofeos", 36, DORADO)
-		titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(titulo)
-		for op in [["club", "Trofeos del club"], ["manager", "Trofeos como mánager"]]:
-			var b := Button.new()
-			b.text = op[1]
-			b.custom_minimum_size = Vector2(0, 96)
-			b.add_theme_font_size_override("font_size", 30)
-			b.pressed.connect(cambiar.bind(op[0]))
-			col.add_child(b)
-	else:
-		var es_club := tipo == "club"
-		var titulo := _etiqueta(Juego.nombre_club if es_club else "Tú como mánager", 34, DORADO)
-		titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		titulo.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		col.add_child(titulo)
-		var lista: Array = Juego.trofeos_club(Juego.nombre_club) if es_club else Juego.trofeos_manager()
-		var rejilla := GridContainer.new()
-		rejilla.columns = 2
-		rejilla.add_theme_constant_override("h_separation", 14)
-		rejilla.add_theme_constant_override("v_separation", 14)
-		col.add_child(rejilla)
-		for t in lista:
-			rejilla.add_child(_casilla_trofeo(str(t[0]), int(t[1])))
-		if not es_club:
-			var nota := _etiqueta("Se suman los títulos que ganes en tu carrera.", 20, Color(0.7, 0.7, 0.7))
-			nota.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			col.add_child(nota)
-		var volver := Button.new()
-		volver.text = "Volver"
-		volver.custom_minimum_size = Vector2(0, 72)
-		volver.pressed.connect(cambiar.bind(""))
-		col.add_child(volver)
-	var cerrar := Button.new()
-	cerrar.text = "Cerrar"
-	cerrar.custom_minimum_size = Vector2(0, 72)
-	cerrar.pressed.connect(fondo.queue_free)
-	col.add_child(cerrar)
+	var arriba := HBoxContainer.new()
+	arriba.add_theme_constant_override("separation", 16)
+	col.add_child(arriba)
+	var volver := Button.new()
+	volver.text = "◀ Volver"
+	volver.custom_minimum_size = Vector2(150, 64)
+	volver.pressed.connect(pantalla.queue_free)
+	arriba.add_child(volver)
+	var titulo := _etiqueta("Vitrina de trofeos", 34, DORADO)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	arriba.add_child(titulo)
 
+	var es_club := tipo == "club"
+	var opciones := HBoxContainer.new()
+	opciones.add_theme_constant_override("separation", 10)
+	col.add_child(opciones)
+	for op in [["club", "Trofeos del club"], ["manager", "Trofeos como mánager"]]:
+		var b := Button.new()
+		b.text = op[1]
+		b.toggle_mode = true
+		b.button_pressed = op[0] == tipo
+		b.custom_minimum_size = Vector2(0, 68)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 24)
+		if op[0] == tipo:
+			b.add_theme_color_override("font_color", DORADO)
+			b.add_theme_color_override("font_pressed_color", DORADO)
+		else:
+			b.pressed.connect(func() -> void:
+				pantalla.queue_free()
+				_abrir_vitrina(op[0]))
+		opciones.add_child(b)
 
-## Una casilla de la vitrina: imagen del trofeo (por ahora la copa dibujada),
-## cuántas veces se ganó y el nombre de la competición.
-func _casilla_trofeo(nombre: String, cantidad: int) -> Control:
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lista: Array = (Juego.trofeos_club(Juego.nombre_club) if es_club else Juego.trofeos_manager()).filter(
+		func(t): return int(t[1]) > 0)
+	var total := 0
+	for t in lista:
+		total += int(t[1])
+	var dueno := _etiqueta("%s  ·  %d título%s" % [Juego.nombre_club if es_club else "Tú como mánager",
+		total, "" if total == 1 else "s"], 24, Color.WHITE)
+	dueno.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dueno.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(dueno)
+
+	# El mueble: marco de madera y fondo de vidrio.
+	var mueble := PanelContainer.new()
+	mueble.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(1, 1, 1, 0.06)
-	estilo.set_corner_radius_all(18)
-	estilo.content_margin_top = 12
-	estilo.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", estilo)
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 10)
-	fila.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(fila)
-	# Lugar reservado para la imagen caricaturizada de cada trofeo.
-	var icono := IconoTrofeo.new()
-	icono.custom_minimum_size = Vector2(70, 70)
-	icono.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	if cantidad == 0:
-		icono.color = Color(0.45, 0.48, 0.52)
-	fila.add_child(icono)
-	var textos := VBoxContainer.new()
-	textos.add_theme_constant_override("separation", 0)
-	textos.custom_minimum_size = Vector2(170, 0)
-	fila.add_child(textos)
-	textos.add_child(_etiqueta(str(cantidad), 40, DORADO if cantidad > 0 else Color(0.6, 0.6, 0.6)))
-	var n := _etiqueta(nombre, 20, Color.WHITE)
-	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	textos.add_child(n)
-	return panel
+	estilo.bg_color = Color(0.13, 0.19, 0.27)
+	estilo.border_color = Color(0.45, 0.27, 0.13)
+	estilo.set_border_width_all(14)
+	estilo.set_corner_radius_all(14)
+	estilo.content_margin_left = 22
+	estilo.content_margin_right = 22
+	estilo.content_margin_top = 16
+	estilo.content_margin_bottom = 16
+	mueble.add_theme_stylebox_override("panel", estilo)
+	col.add_child(mueble)
+	var estantes := VBoxContainer.new()
+	estantes.add_theme_constant_override("separation", 10)
+	mueble.add_child(estantes)
+	if lista.is_empty():
+		var vacia := _etiqueta("La vitrina está vacía.\n¡Gana tu primer título para estrenarla!" if not es_club
+			else "Este club todavía no ganó títulos.\n¡Puedes ser el primero en dárselos!", 26, Color(0.75, 0.78, 0.82))
+		vacia.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vacia.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vacia.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vacia.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		estantes.add_child(vacia)
+		return
+	# Siempre al menos 5 estantes: los que sobran quedan vacíos, como un mueble real.
+	for i in range(lista.size(), 5):
+		lista.append(["", 0, ""])
+	for t in lista:
+		var nombre := _etiqueta("%s  ×%d" % [t[0], t[1]] if int(t[1]) > 0 else " ", 22, DORADO)
+		estantes.add_child(nombre)
+		var estante := EstanteTrofeos.new()
+		estante.comp = str(t[2])
+		estante.cantidad = int(t[1])
+		estante.custom_minimum_size = Vector2(0, 70)
+		estante.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		estantes.add_child(estante)
 
 
 func _al_elegir_seccion(nombre: String) -> void:
