@@ -34,9 +34,9 @@ func _armar(r: Dictionary) -> void:
 		_texto(tarjeta, "Campeón: %s" % r.campeon, 24)
 	else:
 		for t in r.titulos:
-			_texto(tarjeta, "🏆 ¡CAMPEÓN DE LA %s!" % str(t).to_upper(), 32, DORADO)
+			_texto(tarjeta, "¡CAMPEÓN DE LA %s!" % str(t).to_upper(), 32, DORADO)
 	var cumplido: bool = r.objetivo_cumplido
-	_texto(tarjeta, ("✔ Objetivo cumplido: " if cumplido else "✘ Objetivo no cumplido: ") + r.objetivo,
+	_texto(tarjeta, ("Objetivo cumplido: " if cumplido else "Objetivo no cumplido: ") + r.objetivo,
 		22, VERDE if cumplido else ROJO)
 
 	if r.has("cambio_liga"):
@@ -48,14 +48,14 @@ func _armar(r: Dictionary) -> void:
 	if not r.get("copas", []).is_empty():
 		tarjeta = _tarjeta(c, "COPAS")
 		for linea in r.copas:
-			_texto(tarjeta, linea, 22, DORADO if "🏆" in linea else Color.WHITE)
+			_texto(tarjeta, linea, 22, DORADO if "ampeón" in linea or "AMPEÓN" in linea else Color.WHITE)
 
 	# Ascensos y descensos de las ligas inglesas
 	if not r.get("movimientos", []).is_empty():
 		tarjeta = _tarjeta(c, "ASCENSOS Y DESCENSOS")
 		for x in r.movimientos:
 			var sube: bool = str(x.get("como", "")).begins_with("asciende")
-			_texto(tarjeta, "%s %s: %s → %s" % ["▲" if sube else "▼", x.club, _nombre_liga(x.desde), _nombre_liga(x.hacia)],
+			_texto(tarjeta, "%s %s: %s » %s" % ["Sube" if sube else "Baja", x.club, _nombre_liga(x.desde), _nombre_liga(x.hacia)],
 				20, DORADO if x.club == Juego.nombre_club else (VERDE if sube else ROJO))
 
 	# Récord
@@ -103,7 +103,7 @@ func _armar(r: Dictionary) -> void:
 	if not r.get("fichajes_liga", []).is_empty():
 		tarjeta = _tarjeta(c, "LOS FICHAJES MÁS CAROS DEL AÑO")
 		for n in r.fichajes_liga:
-			_texto(tarjeta, "%s (%d) · %s → %s · %s" % [n.nombre, int(n.media), n.desde, n.hacia,
+			_texto(tarjeta, "%s (%d) · %s » %s · %s" % [n.nombre, int(n.media), n.desde, n.hacia,
 				Juego.dinero_corto(int(n.monto))], 20, DORADO if Juego.nombre_club in [n.desde, n.hacia] else Color.WHITE)
 
 	# Mejores jugadores
@@ -159,14 +159,14 @@ func _armar(r: Dictionary) -> void:
 		for e in evolucion:
 			var dm := int(e.media) - int(e.media_antes)
 			var dp := int(e.potencial) - int(e.potencial_antes)
-			var linea := "%s (%s, %d años)  ·  media %d→%d  ·  potencial %d→%d" % [
+			var linea := "%s (%s, %d años)  ·  media %d » %d  ·  potencial %d » %d" % [
 				e.nombre, e.pos, int(e.edad), int(e.media_antes), int(e.media),
 				int(e.potencial_antes), int(e.potencial)]
 			_texto(tarjeta, linea, 20, VERDE if dm + dp > 0 else (ROJO if dm + dp < 0 else Color.WHITE))
 	if not r.get("revelaciones", []).is_empty():
 		tarjeta = _tarjeta(c, "REVELACIONES DE LA LIGA (POTENCIAL)")
 		for e in r.revelaciones:
-			_texto(tarjeta, "%s (%s, %d años)  ·  potencial %d→%d" % [e.nombre, e.club, int(e.edad),
+			_texto(tarjeta, "%s (%s, %d años)  ·  potencial %d » %d" % [e.nombre, e.club, int(e.edad),
 				int(e.potencial_antes), int(e.potencial)], 20,
 				DORADO if e.club == Juego.nombre_club else Color.WHITE)
 	if not r.get("retiros", []).is_empty() or not r.get("canteranos", []).is_empty():

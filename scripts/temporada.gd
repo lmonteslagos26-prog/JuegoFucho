@@ -670,7 +670,7 @@ func _coronar(comp: String, campeon: String, finalista: String) -> void:
 		m.reputaciones[campeon] = clampf(float(m.info_club(campeon).rep) + bono, 30.0, 99.0)
 		m.limpiar_cache()
 	if campeon == J.nombre_club:
-		avisos.append("🏆 ¡CAMPEÓN DE LA %s!" % nombre_comp(comp).to_upper())
+		avisos.append("¡CAMPEÓN DE LA %s!" % nombre_comp(comp).to_upper())
 
 
 ## Premio de copa: se paga al final de la temporada (se suma por competición).
@@ -1038,7 +1038,7 @@ func estado_copas() -> Dictionary:
 		if c.is_empty():
 			continue
 		if c.campeon == yo:
-			res[comp] = "🏆 Campeón"
+			res[comp] = "Campeón"
 		elif c.eliminados.has(yo):
 			res[comp] = "Eliminado en: %s" % c.eliminados[yo]
 		elif c.vivos.has(yo) or c.llaves.any(func(ll): return yo in ll):

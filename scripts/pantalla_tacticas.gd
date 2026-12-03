@@ -112,7 +112,7 @@ func mostrar(pagina: Control) -> void:
 	fila.add_child(auto)
 	col.add_child(fila)
 
-	# Estilo: Balanceado → Ofensivo → Defensivo; Esfuerzo: Normal → Alto → Bajo
+	# Estilo: Balanceado > Ofensivo > Defensivo; Esfuerzo: Normal > Alto > Bajo
 	var botones := HBoxContainer.new()
 	botones.add_theme_constant_override("separation", 6)
 	botones.add_child(_boton_ciclico("ESTILO", tt.nombre_estilo(int(tt.tactica.estilo)),
@@ -132,9 +132,9 @@ func mostrar(pagina: Control) -> void:
 			cansados += 1
 	var info := "Media del 11: %d" % roundi(tt.media_tu_once())
 	if lesionados > 0:
-		info += "\n⚠ %d lesionado%s en el 11" % [lesionados, "" if lesionados == 1 else "s"]
+		info += "\n¡Ojo! %d lesionado%s en el 11" % [lesionados, "" if lesionados == 1 else "s"]
 	if cansados > 0:
-		info += "\n⚠ %d con poca energía" % cansados
+		info += "\n¡Ojo! %d con poca energía" % cansados
 	col.add_child(_texto(info, 16, GRIS))
 
 	col.add_child(_titulo("SUPLENTES"))
