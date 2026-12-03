@@ -696,22 +696,25 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 	if ctx.has("tabla"):
 		_anotar_partido(local, visita, gl, gv, ctx.tabla)
 	_stats = ctx.get("stats", estadisticas)
-	var jugadas_local := _repartir_goles(local, eq_local.jugaron, gl)
-	var jugadas_visita := _repartir_goles(visita, eq_visita.jugaron, gv)
-	if not forzado.is_empty():
-		if local == nombre_club:
-			jugadas_local = _goles_jugados(local, eq_local.jugaron, forzado.jugadas)
-		else:
-			jugadas_visita = _goles_jugados(visita, eq_visita.jugaron, forzado.jugadas)
-	_poner_notas(local, eq_local.jugaron, gl, gv, jugadas_local)
-	_poner_notas(visita, eq_visita.jugaron, gv, gl, jugadas_visita)
+	# Los goles de tu partido jugado ya tienen autor (si no, se sortean).
+	var jugado_local := not forzado.is_empty() and local == nombre_club
+	var jugado_visita := not forzado.is_empty() and visita == nombre_club
+	var jugadas_local := _goles_jugados(local, eq_local.jugaron, forzado.jugadas) if jugado_local \
+		else _repartir_goles(local, eq_local.jugaron, gl)
+	var jugadas_visita := _goles_jugados(visita, eq_visita.jugaron, forzado.jugadas) if jugado_visita \
+		else _repartir_goles(visita, eq_visita.jugaron, gv)
+	var acciones: Dictionary = forzado.get("acciones", {})
+	var notas_local := _poner_notas(local, eq_local.jugaron, gl, gv, jugadas_local, xv, acciones if jugado_local else {})
+	var notas_visita := _poner_notas(visita, eq_visita.jugaron, gv, gl, jugadas_visita, xl, acciones if jugado_visita else {})
+	_elegir_figura(notas_local, notas_visita)
 	_stats = estadisticas
 	tacticas.avisos.append_array(tacticas.despues_del_partido(eq_local))
 	tacticas.avisos.append_array(tacticas.despues_del_partido(eq_visita))
 	return {"gl": gl, "gv": gv, "xl": xl, "xv": xv, "equipo_local": eq_local, "equipo_visita": eq_visita,
 		"local": local, "visita": visita, "ref": ref, "neutral": neutral, "stats": ctx.get("stats", estadisticas),
 		"goleadores_local": jugadas_local.map(func(x): return x.goleador),
-		"goleadores_visita": jugadas_visita.map(func(x): return x.goleador)}
+		"goleadores_visita": jugadas_visita.map(func(x): return x.goleador),
+		"notas_local": notas_local, "notas_visita": notas_visita}
 
 
 ## Tu partido jugado en la pantalla de partido (scripts/partido.gd), que
@@ -772,9 +775,23 @@ func alargue(r: Dictionary, _ctx: Dictionary = {}) -> Array:
 	var jl := _repartir_goles(r.local, r.equipo_local.b, gl)
 	var jv := _repartir_goles(r.visita, r.equipo_visita.b, gv)
 	_stats = estadisticas
+	_sumar_en_notas(r.get("notas_local", []), jl)
+	_sumar_en_notas(r.get("notas_visita", []), jv)
 	r.goleadores_local.append_array(jl.map(func(x): return x.goleador))
 	r.goleadores_visita.append_array(jv.map(func(x): return x.goleador))
 	return [gl, gv]
+
+
+## Los goles del alargue también cuentan en la pantalla de notas.
+func _sumar_en_notas(notas: Array, jugadas: Array) -> void:
+	for jugada in jugadas:
+		for n in notas:
+			if n.nombre == jugada.goleador:
+				n.goles += 1
+				n.nota = minf(10.0, n.nota + float(A.NOTA_GOL.get(n.grupo, 1.0)))
+			elif n.nombre == jugada.asistente:
+				n.asistencias += 1
+				n.nota = minf(10.0, n.nota + A.NOTA_ASISTENCIA)
 
 
 ## Tanda de penales: cinco cada uno y después muerte súbita. Un buen
@@ -1028,37 +1045,88 @@ func _repartir_goles(nombre: String, jugaron: Array, goles: int) -> Array:
 
 ## Nota que se espera de un jugador según su media (en un partido normal).
 func nota_esperada(media: float) -> float:
-	return 6.0 + (media - 78.0) * 0.04
+	return A.NOTA_BASE + (media - 78.0) * A.NOTA_POR_MEDIA
 
 
-## Nota del partido (de 1 a 10) para cada titular. Los que entraron desde
-## el banco suman una aparición como suplente (sin nota).
-func _poner_notas(nombre: String, jugaron: Array, gf: int, gc: int, jugadas: Array) -> void:
+## Nota del partido (de 3 a 10, como las webs de estadísticas) de cada
+## jugador que jugó. Parte de lo que se espera de él (media, forma, energía,
+## puesto) y suma lo que pasó:
+##   - goles (valen más si los mete un defensa o un medio) y asistencias,
+##   - el resultado y la diferencia de gol (más pesa cuanto más jugó),
+##   - atrás: valla invicta suma; cada gol recibido resta, sobre todo al
+##     portero y los defensas; el portero suma si atajó más de lo esperado
+##     (recibió menos goles que los goles esperados del rival),
+##   - adelante: los goles del equipo suman un poco a los atacantes,
+##   - en tu partido jugado: pases, regates y tiros de las jugadas clave.
+## Los suplentes que entran también tienen nota (para la pantalla), pero la
+## nota media de la temporada (que mueve la evolución) es la de los titulares.
+## Devuelve la lista de notas del partido: {id, nombre, grupo, nota, goles,
+## asistencias, suplente}, primero los titulares y después los que entraron.
+func _poner_notas(nombre: String, jugaron: Array, gf: int, gc: int, jugadas: Array,
+		xg_rival: float = -1.0, acciones: Dictionary = {}) -> Array:
+	var lista := []
+	var resultado := 0.0
+	if gf > gc:
+		resultado = A.NOTA_VICTORIA
+	elif gf < gc:
+		resultado = -A.NOTA_VICTORIA
+	resultado += clampf((gf - gc) * A.NOTA_POR_DIFERENCIA, -0.3, 0.3)
 	for e in jugaron:
 		var j: Dictionary = e.j
 		var f := _ficha(nombre, j)
-		if e.get("suplente", false):
-			f.ent += 1
-			continue
-		var nota: float = nota_esperada(j.media) + randfn(0.0, 0.45) \
-			+ float(formas.get(j.id, 0.0)) * A.NOTA_POR_FORMA \
-			- (e.pen + tacticas.penal_energia(e.energia)) * 0.04
+		var grupo: String = e.grupo
+		var minutos: float = clampf(float(e.get("min", 1.0)), 0.1, 1.0)
+		var goles := 0
+		var asis := 0
 		for jugada in jugadas:
 			if jugada.goleador == j.nombre:
-				nota += 1.0
+				goles += 1
 			if jugada.asistente == j.nombre:
-				nota += 0.6
-		if gf > gc:
-			nota += 0.4
-		elif gf < gc:
-			nota -= 0.4
-		var defiende: bool = e.grupo == "POR" or e.grupo == "DEF"
-		if gc == 0 and defiende:
-			nota += 0.7
-		elif defiende:
-			nota -= 0.15 * gc
-		f.pj += 1
-		f.nota_total += clampf(nota, 3.0, 10.0)
+				asis += 1
+		# Lo esperado + el día del jugador (menos variación si jugó poco).
+		var nota: float = nota_esperada(j.media) + randfn(0.0, A.NOTA_AZAR * sqrt(minutos)) \
+			+ float(formas.get(j.id, 0.0)) * A.NOTA_POR_FORMA \
+			- (e.pen + tacticas.penal_energia(e.energia)) * 0.04
+		# Lo que hizo el equipo mientras estaba en la cancha.
+		var equipo := resultado
+		match grupo:
+			"POR":
+				equipo += A.NOTA_INVICTO_POR if gc == 0 else -A.NOTA_GOL_RECIBIDO_POR * gc
+				if xg_rival >= 0.0:
+					equipo += clampf((xg_rival - gc) * A.NOTA_ATAJADAS, -0.8, 1.2)
+			"DEF":
+				equipo += A.NOTA_INVICTO_DEF if gc == 0 else -A.NOTA_GOL_RECIBIDO_DEF * gc
+			"MED":
+				equipo += -A.NOTA_GOL_RECIBIDO_MED * gc + A.NOTA_GOL_EQUIPO * 0.5 * (gf - goles)
+			_:
+				equipo += A.NOTA_GOL_EQUIPO * (gf - goles)
+		nota += equipo * minutos
+		nota += goles * float(A.NOTA_GOL.get(grupo, 1.0)) + asis * A.NOTA_ASISTENCIA
+		nota += float(acciones.get(str(j.id), 0.0))
+		nota = snappedf(clampf(nota, 3.0, 10.0), 0.1)
+		var ultimas: Array = f.get("ultimas", [])
+		ultimas.append(nota)
+		f["ultimas"] = ultimas.slice(maxi(0, ultimas.size() - 5))
+		if e.get("suplente", false):
+			f.ent += 1
+		else:
+			f.pj += 1
+			f.nota_total += nota
+		lista.append({"id": str(j.id), "nombre": str(j.nombre), "grupo": grupo, "nota": nota,
+			"goles": goles, "asistencias": asis, "suplente": bool(e.get("suplente", false))})
+	return lista
+
+
+## La figura del partido: la nota más alta de los dos equipos (a igualdad,
+## el que hizo más goles y asistencias).
+func _elegir_figura(notas_a: Array, notas_b: Array) -> void:
+	var figura := {}
+	for n in notas_a + notas_b:
+		if figura.is_empty() or n.nota > figura.nota \
+				or (n.nota == figura.nota and n.goles + n.asistencias > figura.goles + figura.asistencias):
+			figura = n
+	for n in notas_a + notas_b:
+		n.figura = n == figura
 
 
 ## Las estadísticas siguen al jugador (por su id) aunque cambie de club.
@@ -1086,7 +1154,7 @@ func estadistica_jugador(j: Dictionary, club: String = "") -> Dictionary:
 	var f: Dictionary = estadisticas.get(_clave_ficha(club if club != "" else nombre_club, j), {})
 	var pj := int(f.get("pj", 0))
 	return {"goles": int(f.get("goles", 0)), "asistencias": int(f.get("asistencias", 0)), "pj": pj,
-		"ent": int(f.get("ent", 0)),
+		"ent": int(f.get("ent", 0)), "ultimas": f.get("ultimas", []),
 		"nota": (float(f.get("nota_total", 0.0)) / pj) if pj > 0 else 0.0}
 
 

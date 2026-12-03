@@ -19,6 +19,7 @@ const Cal = preload("res://datos/calendario.gd")
 const IconoTrofeo = preload("res://scripts/icono_trofeo.gd")
 const EstanteTrofeos = preload("res://scripts/estante_trofeos.gd")
 const PantallaPartido = preload("res://scripts/partido.gd")
+const PantallaNotas = preload("res://scripts/notas_partido.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -760,6 +761,11 @@ func _jugar_y_mostrar() -> void:
 		%Resultado.text += "\n¡Se terminó la temporada!"
 	%Resultado.visible = true
 	_actualizar_datos()
+	# Las notas de los jugadores de los dos equipos.
+	if not r.descanso and not r.get("notas_local", []).is_empty():
+		var notas := PantallaNotas.new()
+		add_child(notas)
+		notas.mostrar(r)
 
 
 func _al_tocar_menu() -> void:

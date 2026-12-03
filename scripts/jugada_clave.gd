@@ -44,6 +44,11 @@ var _ultimo_pasador := ""
 var _mensaje := ""
 var _mensaje_t := 0.0
 var _resultado := {}
+## Lo que hizo cada jugador en esta jugada (id -> puntos de nota): pases,
+## regates y tiros. Lo usa la nota del partido (Juego._poner_notas).
+var acciones := {}
+const NOTA_ACCION := {"pase": 0.06, "pase_malo": -0.12, "regate": 0.15, "aguanta": 0.05,
+	"robo": -0.12, "tiro_al_arco": 0.08, "tiro_afuera": -0.06, "tiempo": -0.05}
 var _fin_t := 0.0
 # Animaciones de la pelota (pase y tiro)
 var _vuelo_desde := Vector2.ZERO
@@ -134,6 +139,7 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 	tiempo = JA.DURACION
 	_ultimo_pasador = ""
 	_resultado = {}
+	acciones = {}
 	_mensaje = ""
 	_tocando = false
 	_arrastrando = false
@@ -314,13 +320,17 @@ func _pasar(i: int) -> void:
 		_vuelo_hasta = desde.lerp(llega, corte_t)
 		_vuelo_dur = maxf(0.15, desde.distance_to(_vuelo_hasta) / velocidad)
 		var nombre_corte := _apellido(str(rivales[corte].e.j.nombre))
-		_al_llegar = func(): _terminar(false, "%s cortó el pase" % nombre_corte)
+		var id_corte := str(pasador.e.j.id)
+		_al_llegar = func():
+			_accion(id_corte, "pase_malo")
+			_terminar(false, "%s cortó el pase" % nombre_corte)
 	else:
 		_vuelo_hasta = llega
 		_vuelo_dur = maxf(0.2, d / velocidad)
 		var controla: bool = llega.distance_to(hacia) <= alcance
 		var nombre_pasador: String = str(pasador.e.j.id)
 		_al_llegar = func():
+			_accion(nombre_pasador, "pase" if controla else "pase_malo")
 			if controla:
 				con_pelota = i
 				_ultimo_pasador = nombre_pasador
@@ -394,18 +404,25 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 	_vuelo_t = 0.0
 	var goleador := str(tirador.e.j.id)
 	var asistente := _ultimo_pasador
+	var al_arco := gol or texto == "¡Atajada del portero!"
 	_al_llegar = func():
+		if not gol:
+			_accion(goleador, "tiro_al_arco" if al_arco else "tiro_afuera")
 		_terminar(gol, texto, goleador if gol else "", asistente if gol else "")
 	queue_redraw()
 
 
 func _terminar(gol: bool, texto: String, goleador: String = "", asistente: String = "") -> void:
 	estado = "fin"
-	_resultado = {"gol": gol, "goleador": goleador, "asistente": asistente, "texto": texto}
+	_resultado = {"gol": gol, "goleador": goleador, "asistente": asistente, "texto": texto, "acciones": acciones}
 	_mensaje = texto
 	_mensaje_t = 99.0
 	_fin_t = 1.6
 	queue_redraw()
+
+
+func _accion(id: String, tipo: String) -> void:
+	acciones[id] = float(acciones.get(id, 0.0)) + float(NOTA_ACCION[tipo])
 
 
 func _avisar(texto: String) -> void:
@@ -432,6 +449,7 @@ func _process(delta: float) -> void:
 		return
 	tiempo -= delta
 	if tiempo <= 0.0 and (estado == "listo" or estado == "regate"):
+		_accion(str(tuyos[con_pelota].e.j.id), "tiempo")
 		_terminar(false, "Se acabó el tiempo: el rival recuperó")
 		return
 	_mover_tuyos(delta)
@@ -513,9 +531,11 @@ func _duelos() -> void:
 		if regateando:
 			p *= JA.ROBO_REGATEANDO
 		if randf() < p:
+			_accion(str(dueno.e.j.id), "robo")
 			_terminar(false, "%s te quitó la pelota" % _apellido(str(r.e.j.nombre)))
 		else:
 			r.aturdido = JA.ATURDIDO
+			_accion(str(dueno.e.j.id), "regate" if regateando else "aguanta")
 			_avisar("¡Lo pasó!" if regateando else "¡Aguantó la pelota!")
 		return
 

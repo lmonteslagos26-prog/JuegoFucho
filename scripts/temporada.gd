@@ -349,7 +349,10 @@ func _registrar_tuyo(r: Dictionary, local: String, visita: String, comp: String,
 		"goles_tuyos": r.gl if soy_local else r.gv, "goles_rival": r.gv if soy_local else r.gl,
 		"goleadores": r.goleadores_local if soy_local else r.goleadores_visita,
 		"xg": [r.xl, r.xv] if soy_local else [r.xv, r.xl],
-		"comp": comp, "competicion": texto, "dia": dia, "extra": ""}
+		"comp": comp, "competicion": texto, "dia": dia, "extra": "",
+		# Notas del partido de los dos equipos (las mismas listas que el
+		# alargue completa con sus goles): local primero.
+		"notas_local": r.notas_local, "notas_visita": r.notas_visita}
 	J.resultados.append({"jornada": J.jornada, "rival": ultimo_partido.rival, "local": soy_local,
 		"gf": ultimo_partido.goles_tuyos, "gc": ultimo_partido.goles_rival, "comp": comp, "dia": dia})
 

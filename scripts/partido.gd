@@ -20,6 +20,8 @@ var goles_rival := 0
 var jugadas: Array = []  # tus goles: {goleador, asistente}
 var eventos: Array = []  # {min, tipo: "ocasion"/"gol_rival"}
 var jugaste := false
+## Lo que hizo cada uno de tus jugadores en las jugadas (id -> puntos de nota).
+var acciones := {}
 var _ocasiones := 1
 var _estado := "corriendo"  # "corriendo", "jugada", "final"
 var _pausa := 0.0
@@ -167,6 +169,7 @@ func _process(delta: float) -> void:
 
 
 func _al_terminar_jugada(r: Dictionary) -> void:
+	_sumar_acciones(r.get("acciones", {}))
 	if r.gol:
 		goles_tuyos += 1
 		jugadas.append({"goleador": r.goleador, "asistente": r.asistente})
@@ -187,6 +190,7 @@ func _simular_resto() -> void:
 	if _estado == "jugada":
 		# La jugada que estabas jugando: si ya terminó cuenta, si no se simula.
 		if _cancha.estado == "fin":
+			_sumar_acciones(_cancha._resultado.get("acciones", {}))
 			if _cancha._resultado.get("gol", false):
 				goles_tuyos += 1
 				jugadas.append({"goleador": _cancha._resultado.goleador, "asistente": _cancha._resultado.asistente})
@@ -204,6 +208,11 @@ func _simular_resto() -> void:
 	_final()
 
 
+func _sumar_acciones(a: Dictionary) -> void:
+	for id in a:
+		acciones[id] = float(acciones.get(id, 0.0)) + float(a[id])
+
+
 func _final() -> void:
 	_estado = "final"
 	minuto = 90.0
@@ -214,4 +223,4 @@ func _final() -> void:
 
 
 func _continuar() -> void:
-	terminado.emit({"rival": datos.rival, "goles_tuyos": goles_tuyos, "goles_rival": goles_rival, "jugadas": jugadas})
+	terminado.emit({"rival": datos.rival, "goles_tuyos": goles_tuyos, "goles_rival": goles_rival, "jugadas": jugadas, "acciones": acciones})
