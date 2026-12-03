@@ -1,11 +1,17 @@
 extends RefCounted
 ## AJUSTES DEL MERCADO Y DEL DINERO: todos los números que se pueden afinar.
 ## El dinero funciona como en los juegos de mánager modernos:
-##  - "Presupuesto de fichajes": lo que puedes gastar en traspasos. Al terminar
-##    la temporada la directiva te da más, según tu puesto en la tabla y la
-##    fama del club. Las ventas también suman. Lo que no gastas se guarda.
+##  - "Presupuesto de fichajes": lo que puedes gastar en traspasos. Las ventas
+##    suman al momento.
+##  - Al terminar la temporada se hace el balance del año:
+##      + ingresos (TV, premio por el puesto, patrocinios y estadio)
+##      + fondo de sueldos de la directiva (cubre una plantilla normal)
+##      − sueldos pagados en la temporada
+##      − mantenimiento de las instalaciones
+##    Lo que queda se suma al presupuesto. Si el presupuesto pasa del tope de
+##    ahorro, la directiva se queda con el exceso (lo usa en el club).
 ##  - "Límite de sueldos": cuánto puede pagar el club por semana en sueldos.
-##    No sale del presupuesto de fichajes, pero no se puede pasar.
+##    Pagar más que el fondo de sueldos sale de tu presupuesto de fichajes.
 ##  - No se cobra nada después de cada partido.
 
 
@@ -28,6 +34,20 @@ const LIMITE_SUELDOS_CURVA := 0.05
 
 ## La IA guarda una parte del presupuesto y no lo gasta todo de una vez.
 const IA_RESERVA := 0.1
+
+## Fondo de sueldos: la directiva cubre sueldos hasta esta parte del límite
+## (0,8 = lo que pagaba el club al empezar la carrera). Cada peso de sueldo
+## por encima sale del presupuesto de fichajes; cada peso por debajo suma.
+const FONDO_SUELDOS := 0.8
+## Semanas de sueldo que se pagan en una temporada (se reparten entre las jornadas).
+const SEMANAS_POR_TEMPORADA := 52.0
+
+## Tope de ahorro: el presupuesto de fichajes no puede pasar de esta parte
+## de los ingresos del año (TV + premio + patrocinios). Lo que sobra se lo
+## queda la directiva. Así el dinero no se acumula sin fin.
+## Ej. en la Premier: un grande (ingresos ~145 M) guarda hasta ~290 M;
+## un club chico (~30 M) hasta ~60 M.
+const TOPE_AHORRO := 2.0
 
 
 # ============================================================ REPUTACIÓN

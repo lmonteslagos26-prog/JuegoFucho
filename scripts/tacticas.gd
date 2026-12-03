@@ -121,19 +121,23 @@ func penal_energia(media: float) -> float:
 	return p + critico * critico * T.PENAL_ENERGIA_CRITICA
 
 
-## Una semana de descanso: todos los jugadores de la liga recuperan energía
-## y los lesionados están una jornada más cerca de volver.
-func despues_de_jornada() -> void:
+## Energía de un jugador después de "dias" días de descanso.
+static func recuperar(e: float, edad: int, dias: int) -> float:
+	var ritmo := 1.1 if edad <= 23 else (0.9 if edad >= 31 else 1.0)
+	for d in dias:
+		e += (T.RECUPERACION_FIJA_DIA + T.RECUPERACION_PARTE_DIA * (100.0 - e)) * ritmo
+	return minf(100.0, e)
+
+
+## Pasa una jornada (una semana): todos los jugadores de la liga recuperan
+## energía y los lesionados están una jornada más cerca de volver.
+## "dias": días de descanso hasta el próximo partido (para las copas entre
+## semana se llamará con 3 o 4).
+func despues_de_jornada(dias: int = T.DIAS_ENTRE_JORNADAS) -> void:
 	for club in J.clubes_de_la_liga():
 		for j in J.plantilla_de(club):
 			if j.has("energia"):
-				var e: float = j.energia
-				var r: float = T.RECUPERACION_FIJA + T.RECUPERACION_PARTE * (100.0 - e)
-				if int(j.edad) <= 23:
-					r *= 1.1
-				elif int(j.edad) >= 31:
-					r *= 0.9
-				e = minf(100.0, e + r)
+				var e := recuperar(float(j.energia), int(j.edad), dias)
 				if e >= 99.5:
 					j.erase("energia")
 				else:
@@ -189,7 +193,7 @@ func mejor_once(lista: Array, id_formacion: String, cansancio: bool, ruido: floa
 			continue
 		var base := _nivel(j) + (randfn(0.0, ruido) if ruido > 0.0 else 0.0)
 		if cansancio:
-			base -= penal_energia(energia(j) - 0.4 * costo_energia(j, 1, 1))
+			base -= penal_energia(energia(j) - 0.5 * costo_energia(j, 1, 1))
 		var nat := puesto_de(j)
 		for i in 11:
 			if once[i].is_empty():
