@@ -46,6 +46,7 @@ func _ready() -> void:
 	%BotonMenu.pressed.connect(_al_tocar_menu)
 	for boton in %BotonesNav.get_children():
 		boton.pressed.connect(_al_elegir_seccion.bind(String(boton.name)))
+	_pintar_barras()
 	%TituloSeccion.get_parent().add_child(Estilo.marca(VERDE_UI, 40))
 	%TituloSeccion.get_parent().move_child(%TituloSeccion.get_parent().get_child(-1), 0)
 	_actualizar_datos()
@@ -54,16 +55,54 @@ func _ready() -> void:
 		PantallaCarrera.ofertas(self, _volver_al_hub)
 
 
+## Color de cada sección en la barra de abajo.
+const COLOR_SECCION := {"Inicio": Estilo.VERDE, "Plantilla": Estilo.AZUL, "Entrenar": Estilo.NARANJA,
+	"Fichajes": Estilo.DORADO, "Tabla": Estilo.MORADO, "Club": Estilo.ROJO}
+
+
+## Barras de arriba y abajo con color: arriba más angosta (deja espacio a
+## las tarjetas) con una línea verde; abajo cada sección es una pastilla de
+## su color, y la elegida queda rellena.
+func _pintar_barras() -> void:
+	var arriba := Estilo.caja(Color(0.043, 0.078, 0.133), 0)
+	arriba.content_margin_left = 24
+	arriba.content_margin_right = 20
+	arriba.content_margin_top = 8
+	arriba.content_margin_bottom = 8
+	arriba.border_width_bottom = 3
+	arriba.border_color = Color(Estilo.VERDE, 0.7)
+	%BarraSuperior.add_theme_stylebox_override("panel", arriba)
+	%NombreClub.add_theme_font_size_override("font_size", 28)
+	%InfoCarrera.add_theme_font_size_override("font_size", 19)
+	%InfoCarrera.add_theme_color_override("font_color", Estilo.TEXTO_CLARO)
+	%Dinero.add_theme_font_size_override("font_size", 28)
+	Estilo.pintar_boton(%BotonMenu, Estilo.AZUL, false, 20, 12, Vector2(22, 8))
+	var abajo := Estilo.caja(Color(0.043, 0.078, 0.133), 0)
+	abajo.content_margin_left = 14
+	abajo.content_margin_right = 14
+	abajo.content_margin_top = 8
+	abajo.content_margin_bottom = 4
+	abajo.border_width_top = 2
+	abajo.border_color = Color(1, 1, 1, 0.08)
+	%BotonesNav.get_parent().get_parent().add_theme_stylebox_override("panel", abajo)
+	%BotonesNav.add_theme_constant_override("separation", 10)
+	for boton in %BotonesNav.get_children():
+		Estilo.pintar_boton(boton, COLOR_SECCION.get(String(boton.name), Estilo.AZUL), false, 20, 14, Vector2(6, 9))
+
+
 func _actualizar_datos() -> void:
 	%NombreClub.text = Juego.nombre_club
+	var escudo_club = $Columna/BarraSuperior/Margen/Fila/Escudo
+	escudo_club.configurar(Juego.datos_club(Juego.nombre_club))
+	escudo_club.custom_minimum_size = Vector2(46, 54)
 	var jornada_mostrar := mini(Juego.jornada, Juego.total_jornadas())
 	%InfoCarrera.text = "%s  ·  Temporada %d  ·  Jornada %d/%d" % [
 		Juego.nombre_division(), Juego.temporada, jornada_mostrar, Juego.total_jornadas()]
 	%Dinero.text = Juego.dinero_con_formato()
 	var terminada: bool = Juego.temporada_terminada()
-	var prox: Array = [] if terminada else Juego.temp.proximos_partidos(6)
+	var prox: Array = [] if terminada else Juego.temp.proximos_partidos(8)
 	_llenar_partido(prox[0] if not prox.is_empty() else {}, terminada)
-	_llenar_calendario(prox.slice(1, 6), terminada)
+	_llenar_calendario(prox.slice(1, 8), terminada)
 	_llenar_temporada()
 	_llenar_tactica()
 	_llenar_retos(terminada)
@@ -460,6 +499,47 @@ func _llenar_tactica() -> void:
 	_caja_tactica.add_child(PantallaCarrera.barra("Energía del 11", energia, _color_energia(energia), 15))
 	if lesionados > 0:
 		_caja_tactica.add_child(_texto("%d lesionado%s en tu 11" % [lesionados, "" if lesionados == 1 else "s"], 15, ROJO_UI, true))
+	# Tus figuras de la temporada (goleador y mejor nota).
+	var gol: Array = Juego.goleadores(Juego.nombre_club, 1)
+	var nota: Array = Juego.mejores_jugadores(1)
+	if not gol.is_empty():
+		_caja_tactica.add_child(_fila_figura("GOLEADOR", str(gol[0].nombre), str(gol[0].pos),
+			"%d gol%s" % [gol[0].goles, "" if gol[0].goles == 1 else "es"], VERDE_UI))
+	if gol.is_empty() and nota.is_empty():
+		# Antes de jugar: tu mejor jugador y tu mejor joven.
+		var plantel: Array = Juego.plantilla_de(Juego.nombre_club).duplicate()
+		plantel.sort_custom(func(a, b): return a.media > b.media)
+		if not plantel.is_empty():
+			_caja_tactica.add_child(_fila_figura("ESTRELLA", str(plantel[0].nombre), str(plantel[0].puesto),
+				"media %d" % plantel[0].media, DORADO))
+		var jovenes := plantel.filter(func(j): return int(j.edad) <= 21)
+		if not jovenes.is_empty():
+			_caja_tactica.add_child(_fila_figura("PROMESA", str(jovenes[0].nombre), str(jovenes[0].puesto),
+				"%d años" % jovenes[0].edad, AZUL_UI))
+	var asis: Array = Juego.ranking("asistencias", Juego.nombre_club, 1)
+	if not asis.is_empty():
+		_caja_tactica.add_child(_fila_figura("ASISTENTE", str(asis[0].nombre), str(asis[0].pos),
+			"%d asist." % asis[0].asistencias, AZUL_UI))
+	if not nota.is_empty():
+		var nota_media: float = nota[0].nota
+		_caja_tactica.add_child(_fila_figura("EN FORMA", str(nota[0].nombre), str(nota[0].pos),
+			"nota %.1f" % nota_media, DORADO))
+
+
+## Fila de una figura del equipo: título de color, puesto, nombre y su dato.
+func _fila_figura(titulo: String, nombre: String, pos: String, dato: String, color: Color) -> Control:
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 8)
+	var t := _texto(titulo, 13, color, true)
+	t.custom_minimum_size = Vector2(84, 0)
+	fila.add_child(t)
+	fila.add_child(Estilo.chip_puesto(Estilo.grupo_puesto(pos), 12, 40))
+	var n := _texto(nombre, 16, Color.WHITE, true)
+	n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	fila.add_child(n)
+	fila.add_child(_texto(dato, 15, color, true))
+	return Estilo.fila(fila, 0, false, Callable(), 32)
 
 
 func _llenar_retos(terminada: bool) -> void:
@@ -495,9 +575,11 @@ func _llenar_novedades() -> void:
 		_caja_novedades.add_child(fila)
 	var c = Juego.carrera
 	if not c.noticias.is_empty():
-		_caja_novedades.add_child(PantallaCarrera.titular(c.noticias[-1], 16))
+		var cuantas := 2 if Juego.mercado.ventana_abierta() or %Resultado.visible else 3
+		for k in range(c.noticias.size() - 1, maxi(-1, c.noticias.size() - 1 - cuantas), -1):
+			_caja_novedades.add_child(PantallaCarrera.titular(c.noticias[k], 15))
 	elif %Resultado.text == "":
-		_caja_novedades.add_child(_texto("Aquí verás tus resultados y las noticias del club.", 15, GRIS_UI))
+		_caja_novedades.add_child(_texto("Aquí verás tus resultados y las noticias del club.", 15, TEXTO_CLARO))
 
 
 func _volver_al_hub() -> void:
