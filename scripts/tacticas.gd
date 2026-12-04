@@ -173,8 +173,10 @@ func _nivel(j: Dictionary) -> float:
 ## en el orden de los lugares. Si "cansancio" es true, tiene en cuenta la
 ## energía (rota a los cansados) y deja afuera a los lesionados.
 ## "ruido": un poco de azar (el ojo del entrenador).
+## "prevision": la IA piensa en los próximos partidos y hace descansar antes
+## a los que vienen cansados (si no, la plantilla entera se funde).
 func mejor_once(lista: Array, id_formacion: String, cansancio: bool, ruido: float = 0.0,
-		fijos: Array = []) -> Array:
+		fijos: Array = [], prevision: float = 0.0) -> Array:
 	var lugares: Array = formacion(id_formacion).lugares
 	var once := []
 	once.resize(11)
@@ -191,6 +193,7 @@ func mejor_once(lista: Array, id_formacion: String, cansancio: bool, ruido: floa
 		var base := _nivel(j) + (randfn(0.0, ruido) if ruido > 0.0 else 0.0)
 		if cansancio:
 			base -= penal_energia(energia(j) - 0.5 * costo_energia(j, 1, 1))
+			base -= prevision * maxf(0.0, T.IA_ENERGIA_ROTAR - energia(j))
 		var nat := puesto_de(j)
 		for i in 11:
 			if once[i].is_empty():
@@ -363,7 +366,7 @@ func plan_partido(club: String, rival: String, local: bool, rotar: float = 0.0) 
 			var resto := lista.filter(func(j): return not descansan.has(j.id))
 			if resto.size() >= 11:
 				lista = resto
-		once = mejor_once(lista, id_form, true, 0.6)
+		once = mejor_once(lista, id_form, true, 0.6, [], T.IA_PREVISION)
 		var e := 0.0
 		for j in once:
 			e += energia(j) if not j.is_empty() else 100.0
