@@ -64,15 +64,15 @@ func _draw() -> void:
 		draw_string(fuente, Vector2(0, h * 0.45), str(datos.get("rol", "")), HORIZONTAL_ALIGNMENT_CENTER, size.x, int(h * 0.24), Color(1, 1, 1, 0.8))
 		draw_string(fuente, Vector2(0, h * 0.75), "Vacío", HORIZONTAL_ALIGNMENT_CENTER, size.x, int(h * 0.18), Color(1, 1, 1, 0.6))
 		return
-	# Ficha con el estilo de las tarjetas: fondo azul oscuro, borde del color
-	# del puesto, la media en el color de su nivel y el puesto en un chip.
+	# Ficha sobria: fondo oscuro, borde claro (dorado si está elegida), media
+	# en blanco y el puesto en letra chica de su color. Solo se colorea la
+	# media cuando el jugador juega fuera de su puesto (amarillo o rojo).
 	var media: int = j.media
 	var col_puesto: Color = Estilo.COLOR_PUESTO[Estilo.grupo_puesto(str(j.puesto))]
 	var elegida: bool = datos.get("elegida", false)
 	estilo.bg_color = Color(0.075, 0.125, 0.2, 0.96)
-	estilo.border_color = DORADO if elegida else Color(col_puesto, 0.9)
-	estilo.set_border_width_all(5 if elegida else 2)
-	estilo.border_width_top = 5 if elegida else 4
+	estilo.border_color = DORADO if elegida else Color(1, 1, 1, 0.3)
+	estilo.set_border_width_all(4 if elegida else 2)
 	draw_style_box(estilo, r)
 	if elegida:
 		var brillo := StyleBoxFlat.new()
@@ -82,7 +82,7 @@ func _draw() -> void:
 
 	var pen: float = datos.get("pen", 0.0)
 	var valor := roundi(media - pen)
-	var color_valor := Estilo.color_media(valor)
+	var color_valor := Color.WHITE
 	var color_rol := col_puesto
 	if datos.tipo == "lugar" and pen > 0.0:
 		color_rol = Estilo.AMARILLO if pen <= 3.0 else Estilo.ROJO
@@ -90,17 +90,9 @@ func _draw() -> void:
 	var negrita := Estilo.negrita()
 	var m := maxf(4.0, size.x * 0.08)
 	draw_string(negrita, Vector2(m, h * 0.42), str(valor), HORIZONTAL_ALIGNMENT_LEFT, -1, int(h * 0.33), color_valor)
-	# Chip del puesto (relleno, letra oscura).
+	# Puesto en letra chica de su color, arriba a la derecha.
 	var rol := str(datos.get("rol", j.puesto))
-	var tam_rol := int(h * 0.16)
-	var ancho_rol := negrita.get_string_size(rol, HORIZONTAL_ALIGNMENT_LEFT, -1, tam_rol).x + h * 0.1
-	var chip := Rect2(size.x - m - ancho_rol, h * 0.1, ancho_rol, h * 0.22)
-	var e_chip := StyleBoxFlat.new()
-	e_chip.bg_color = color_rol
-	e_chip.set_corner_radius_all(int(h * 0.06))
-	draw_style_box(e_chip, chip)
-	draw_string(negrita, Vector2(chip.position.x, chip.position.y + chip.size.y * 0.78), rol,
-		HORIZONTAL_ALIGNMENT_CENTER, chip.size.x, tam_rol, Estilo.OSCURO)
+	draw_string(negrita, Vector2(0, h * 0.27), rol, HORIZONTAL_ALIGNMENT_RIGHT, size.x - m, int(h * 0.16), color_rol)
 	if datos.tipo == "lugar" and pen > 0.0:
 		draw_string(fuente, Vector2(0, h * 0.47), str(j.puesto), HORIZONTAL_ALIGNMENT_RIGHT, size.x - m, int(h * 0.13), Color(1, 1, 1, 0.7))
 	_texto_que_quepa(negrita, apellido(str(j.nombre)), h * 0.69, int(h * 0.19), Color.WHITE)
