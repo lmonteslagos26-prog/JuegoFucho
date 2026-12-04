@@ -30,10 +30,10 @@ func mostrar(r: Dictionary) -> void:
 	var margen := MarginContainer.new()
 	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for lado in ["left", "right", "top", "bottom"]:
-		margen.add_theme_constant_override("margin_" + lado, 16)
+		margen.add_theme_constant_override("margin_" + lado, 10 if lado in ["top", "bottom"] else 16)
 	add_child(margen)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 6)
 	margen.add_child(col)
 
 	var local: bool = r.local
@@ -52,7 +52,7 @@ func mostrar(r: Dictionary) -> void:
 	fila.add_theme_constant_override("separation", 14)
 	col.add_child(fila)
 	fila.add_child(_escudo(club_l))
-	var marcador := _etiqueta("%d - %d" % [gl, gv], 48, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	var marcador := _etiqueta("%d - %d" % [gl, gv], 40, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	marcador.custom_minimum_size = Vector2(150, 0)
 	fila.add_child(marcador)
 	fila.add_child(_escudo(club_v))
@@ -74,22 +74,20 @@ func mostrar(r: Dictionary) -> void:
 				22, DORADO, HORIZONTAL_ALIGNMENT_CENTER))
 			col.add_child(banda)
 
-	# Los dos equipos, uno al lado del otro.
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(scroll)
+	# Los dos equipos, uno al lado del otro; cada uno en dos columnas para
+	# que se vean todos los jugadores sin desplazar.
 	var equipos := HBoxContainer.new()
 	equipos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	equipos.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	equipos.add_theme_constant_override("separation", 12)
-	scroll.add_child(equipos)
+	col.add_child(equipos)
 	equipos.add_child(_equipo(club_l, notas_l))
 	equipos.add_child(_equipo(club_v, notas_v))
 
 	col.add_child(_leyenda())
 	# "Toca para continuar" parpadeando: se cierra tocando en cualquier parte.
-	var seguir := _etiqueta("Toca para continuar", 28, DORADO, HORIZONTAL_ALIGNMENT_CENTER)
-	seguir.custom_minimum_size = Vector2(0, 70)
+	var seguir := _etiqueta("Toca para continuar", 24, DORADO, HORIZONTAL_ALIGNMENT_CENTER)
+	seguir.custom_minimum_size = Vector2(0, 36)
 	seguir.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	col.add_child(seguir)
 	var parpadeo := create_tween().set_loops()
@@ -126,7 +124,7 @@ func _input(event: InputEvent) -> void:
 func _escudo(club: String) -> Control:
 	var e := Escudo.new()
 	e.configurar(Juego.datos_club(club))
-	e.custom_minimum_size = Vector2(56, 66)
+	e.custom_minimum_size = Vector2(44, 52)
 	return e
 
 
@@ -156,13 +154,30 @@ func _equipo(club: String, notas: Array) -> Control:
 		var oa: int = ORDEN.get(a[0].grupo, 4)
 		var ob: int = ORDEN.get(b[0].grupo, 4)
 		return oa < ob or (oa == ob and a[1] < b[1]))
-	for x in titulares:
-		caja.add_child(_fila(x[0]))
+	caja.add_child(_grilla(titulares))
 	if not cambios.is_empty():
-		caja.add_child(_etiqueta("Entraron", 18, Color(0.6, 0.64, 0.7), HORIZONTAL_ALIGNMENT_CENTER))
-		for c in cambios:
-			caja.add_child(_fila(c[0]))
+		caja.add_child(_etiqueta("Entraron", 15, Color(0.6, 0.64, 0.7), HORIZONTAL_ALIGNMENT_CENTER))
+		caja.add_child(_grilla(cambios))
 	return t[0]
+
+
+## Jugadores en dos columnas (llenando de arriba abajo, columna por columna).
+func _grilla(lista: Array) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 3)
+	var mitad := ceili(lista.size() / 2.0)
+	for k in mitad:
+		for c in 2:
+			var i := k + c * mitad
+			if i < lista.size():
+				var f := _fila(lista[i][0])
+				f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				g.add_child(f)
+			else:
+				g.add_child(Control.new())
+	return g
 
 
 func _fila(n: Dictionary) -> Control:
@@ -172,8 +187,8 @@ func _fila(n: Dictionary) -> Control:
 	estilo.set_corner_radius_all(8)
 	estilo.content_margin_left = 6
 	estilo.content_margin_right = 6
-	estilo.content_margin_top = 4
-	estilo.content_margin_bottom = 4
+	estilo.content_margin_top = 2
+	estilo.content_margin_bottom = 2
 	panel.add_theme_stylebox_override("panel", estilo)
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 8)
@@ -181,7 +196,7 @@ func _fila(n: Dictionary) -> Control:
 	var nota := Nota.new()
 	nota.valor = float(n.nota)
 	fila.add_child(nota)
-	var nombre := _etiqueta(str(n.nombre), 19,
+	var nombre := _etiqueta(str(n.nombre), 17,
 		Color(0.8, 0.83, 0.87) if n.get("suplente", false) else Color(0.95, 0.96, 0.97))
 	nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nombre.clip_text = true
@@ -217,7 +232,7 @@ class Nota extends Control:
 	var valor := 6.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(54, 34)
+		custom_minimum_size = Vector2(46, 28)
 
 	## Color de la nota, como en las webs de estadísticas.
 	static func color_nota(v: float) -> Color:
@@ -241,7 +256,7 @@ class Nota extends Control:
 		draw_style_box(caja, r)
 		var fuente := get_theme_default_font()
 		var texto := "%.1f" % valor
-		var tam := 20
+		var tam := 18
 		var ancho := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 		var alto := fuente.get_ascent(tam) - fuente.get_descent(tam)
 		draw_string(fuente, Vector2((size.x - ancho) / 2.0, (size.y + alto) / 2.0), texto,

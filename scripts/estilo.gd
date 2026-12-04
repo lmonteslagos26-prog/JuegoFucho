@@ -357,9 +357,20 @@ static func negrita() -> Font:
 	return ThemeDB.get_project_theme().get_font("font", "TextoTitulo")
 
 
-static func _caja_boton(color: Color, lleno: bool, radio: int, hundido: bool, margen: Vector2) -> StyleBoxFlat:
-	var e := caja(color if lleno else Color(color, 0.2), radio)
-	e.border_color = color.darkened(0.4) if lleno else Color(color, 0.85)
+## Todos los botones comparten un solo color (el de las pestañas de la
+## Tabla): fondo azul oscuro, borde azul y canto grueso abajo. Elegido o
+## apretado: verde. Cambiar estos colores cambia todos los botones del juego.
+const BOTON_FONDO := Color(0.137, 0.263, 0.447)
+const BOTON_FONDO_ENCIMA := Color(0.18, 0.33, 0.54)
+const BOTON_BORDE := Color(0.35, 0.64, 0.98, 0.9)
+const BOTON_BORDE_ENCIMA := Color(0.5, 0.75, 1)
+const BOTON_ELEGIDO := VERDE
+const BOTON_ELEGIDO_BORDE := Color(0.11, 0.55, 0.3)
+
+
+static func _caja_boton(fondo: Color, borde: Color, radio: int, hundido: bool, margen: Vector2) -> StyleBoxFlat:
+	var e := caja(fondo, radio)
+	e.border_color = borde
 	e.set_border_width_all(2)
 	e.border_width_bottom = 2 if hundido else 5
 	e.content_margin_left = margen.x
@@ -369,21 +380,18 @@ static func _caja_boton(color: Color, lleno: bool, radio: int, hundido: bool, ma
 	return e
 
 
-## Botón de color (nada de grises). Sin elegir: fondo teñido del color, borde
-## y letra blanca; elegido (o apretado): relleno del color con letra oscura.
-## Con "activo" queda siempre relleno (por ejemplo, la opción elegida).
-static func pintar_boton(b: Button, color: Color, activo := false, tam := 0, radio := 12,
+## Pinta un botón con el estilo único del juego. Con "activo" queda verde
+## (por ejemplo, la opción elegida); los de alternar se ponen verdes al marcarse.
+static func pintar_boton(b: Button, activo := false, tam := 0, radio := 12,
 		margen := Vector2(14, 7)) -> Button:
-	var normal := _caja_boton(color, activo, radio, false, margen)
-	var encima := _caja_boton(color.lightened(0.15), activo, radio, false, margen)
-	var apretado := _caja_boton(color, true, radio, true, margen)
-	var apagado := _caja_boton(GRIS, false, radio, false, margen)
-	apagado.bg_color = Color(1, 1, 1, 0.04)
-	apagado.border_color = Color(1, 1, 1, 0.12)
+	var verde := _caja_boton(BOTON_ELEGIDO, BOTON_ELEGIDO_BORDE, radio, true, margen)
+	var normal := verde if activo else _caja_boton(BOTON_FONDO, BOTON_BORDE, radio, false, margen)
+	var encima := verde if activo else _caja_boton(BOTON_FONDO_ENCIMA, BOTON_BORDE_ENCIMA, radio, false, margen)
+	var apagado := _caja_boton(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), radio, false, margen)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", encima)
-	b.add_theme_stylebox_override("pressed", apretado)
-	b.add_theme_stylebox_override("hover_pressed", apretado)
+	b.add_theme_stylebox_override("pressed", verde)
+	b.add_theme_stylebox_override("hover_pressed", verde)
 	b.add_theme_stylebox_override("disabled", apagado)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var letra := OSCURO if activo else Color.WHITE
@@ -399,10 +407,10 @@ static func pintar_boton(b: Button, color: Color, activo := false, tam := 0, rad
 
 
 ## Botón con un triángulo dibujado (la letra no trae ◀ ▶): dir -1 izquierda, 1 derecha.
-static func boton_flecha(dir: int, color: Color, al_tocar: Callable, tam := Vector2(52, 48)) -> Button:
+static func boton_flecha(dir: int, al_tocar: Callable, tam := Vector2(52, 48)) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = tam
-	pintar_boton(b, color, false, 0, 12, Vector2(4, 4))
+	pintar_boton(b, false, 0, 12, Vector2(4, 4))
 	b.pressed.connect(al_tocar)
 	b.draw.connect(func():
 		var c := Vector2(b.size.x / 2.0, b.size.y / 2.0 - 1.5)
@@ -414,21 +422,21 @@ static func boton_flecha(dir: int, color: Color, al_tocar: Callable, tam := Vect
 
 
 ## Botón de sí/no con una casilla dibujada a la izquierda (sin ✔ en la letra).
-static func boton_casilla(t: String, color: Color, marcado: bool, al_cambiar: Callable, tam := 17) -> Button:
+static func boton_casilla(t: String, marcado: bool, al_cambiar: Callable, tam := 17) -> Button:
 	var b := Button.new()
 	b.text = "        " + t
 	b.toggle_mode = true
 	b.button_pressed = marcado
-	pintar_boton(b, color, false, tam)
+	pintar_boton(b, false, tam)
 	b.toggled.connect(al_cambiar)
 	b.draw.connect(func():
 		var lado := 22.0
 		var r := Rect2(Vector2(14, (b.size.y - lado) / 2.0 - 1.5), Vector2(lado, lado))
 		var e := caja(OSCURO if b.button_pressed else Color(1, 1, 1, 0.1), 5)
 		e.set_border_width_all(2)
-		e.border_color = OSCURO if b.button_pressed else color
+		e.border_color = OSCURO if b.button_pressed else BOTON_BORDE_ENCIMA
 		b.draw_style_box(e, r)
 		if b.button_pressed:
 			b.draw_polyline(PackedVector2Array([r.position + Vector2(5, 11), r.position + Vector2(9.5, 16),
-				r.position + Vector2(17.5, 6)]), color, 3.5, true))
+				r.position + Vector2(17.5, 6)]), BOTON_ELEGIDO, 3.5, true))
 	return b
