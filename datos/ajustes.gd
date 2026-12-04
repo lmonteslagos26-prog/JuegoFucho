@@ -25,6 +25,13 @@ const SENSIBILIDAD := 0.07
 ## gana a cualquiera), así que ahí la diferencia de nivel pesa menos.
 ## En la Premier pesa más: los grandes ganan más seguido (campeón de 80-95 puntos).
 const SENSIBILIDAD_LIGA := {"championship": 0.8, "premier": 1.25}
+## Jerarquía de los grandes: un club cuyo 11 ideal está X puntos sobre el
+## promedio de su liga juega cada partido con DOMINIO × X² puntos extra
+## (aunque rote o llegue cansado: su plantel es profundo). Ej. con 0,1:
+## +2 → +0,4 · +5 → +2,5 · +7 → +4,9. Bajo el promedio no cambia nada.
+## Así el mejor de la Premier se escapa (campeón de 85-95 puntos) sin
+## hundir más a los de abajo.
+const DOMINIO_LIGA := {"premier": 0.1}
 ## Qué tanto cambia un equipo de un día a otro (días buenos y malos).
 const VARIACION_DIA := 0.10
 ## 3 de cada 4 goles tienen asistencia.

@@ -865,6 +865,8 @@ func _goles_esperados(equipo: Dictionary, rival: Dictionary, local: bool, ref: S
 		base = (A.GOLES_BASE_LOCAL + A.GOLES_BASE_VISITA) / 2.0
 	var diferencia := (fuerza_equipo(equipo, "ataque") - _promedio_liga("ataque", ref)) \
 		- (fuerza_equipo(rival, "defensa") - _promedio_liga("defensa", ref))
+	# Jerarquía: los grandes de verdad imponen su plantel (ver DOMINIO_LIGA).
+	diferencia += _bono_grande(str(equipo.plan.club), ref) - _bono_grande(str(rival.plan.club), ref)
 	var dia := exp(randfn(0.0, A.VARIACION_DIA))
 	var sensibilidad: float = A.SENSIBILIDAD * float(A.SENSIBILIDAD_LIGA.get(ref, 1.0))
 	var x := base * exp(sensibilidad * diferencia) * dia * tacticas.factor_estilo(equipo, rival)
@@ -1002,6 +1004,21 @@ func _promedio_liga(tarea: String, ref: String = "") -> float:
 		for c in clubes:
 			total += _fuerza_entradas(_entradas_neutras(titulares(c)), tarea)
 		_cache_promedios[clave] = total / maxi(1, clubes.size())
+	return _cache_promedios[clave]
+
+
+## Bono de "grande": crece con el cuadrado de lo que el 11 ideal del club
+## (descansado) supera al promedio de su liga. Cero para los del montón.
+func _bono_grande(club: String, ref: String) -> float:
+	var k: float = float(A.DOMINIO_LIGA.get(ref, 0.0))
+	if k <= 0.0 or club == "":
+		return 0.0
+	var clave := "grande|%s|%s" % [ref, club]
+	if not _cache_promedios.has(clave):
+		var e := _entradas_neutras(titulares(club))
+		var sobre := (_fuerza_entradas(e, "ataque") - _promedio_liga("ataque", ref)
+			+ _fuerza_entradas(e, "defensa") - _promedio_liga("defensa", ref)) / 2.0
+		_cache_promedios[clave] = k * sobre * sobre if sobre > 0.0 else 0.0
 	return _cache_promedios[clave]
 
 
