@@ -3,7 +3,8 @@ extends Control
 ## equipos con su nota (de 3 a 10), una pelota por gol, un botín por
 ## asistencia y una estrella para la figura del partido.
 ## Los íconos se dibujan con código (la letra del juego no trae emojis).
-## Al tocar "Continuar" avisa con "cerrada" y se borra sola.
+## Al tocar en cualquier parte ("Toca para continuar") avisa con "cerrada"
+## y se borra sola.
 
 signal cerrada
 
@@ -11,6 +12,10 @@ const Escudo = preload("res://scripts/escudo.gd")
 const Cal = preload("res://datos/calendario.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
 const ORDEN := {"POR": 0, "DEF": 1, "MED": 2, "DEL": 3}
+
+var _abierta_t := 0
+var _toque_desde := Vector2.ZERO
+var _cerrando := false
 
 
 ## r: el resultado de Juego.jugar_partido_rapido() (con notas_local y notas_visita).
@@ -81,14 +86,40 @@ func mostrar(r: Dictionary) -> void:
 	equipos.add_child(_equipo(club_v, notas_v))
 
 	col.add_child(_leyenda())
-	var boton := Button.new()
-	boton.text = "Continuar"
-	boton.theme_type_variation = &"BotonPrincipal"
-	boton.custom_minimum_size = Vector2(0, 80)
-	boton.pressed.connect(func():
-		cerrada.emit()
-		queue_free())
-	col.add_child(boton)
+	# "Toca para continuar" parpadeando: se cierra tocando en cualquier parte.
+	var seguir := _etiqueta("Toca para continuar", 28, DORADO, HORIZONTAL_ALIGNMENT_CENTER)
+	seguir.custom_minimum_size = Vector2(0, 70)
+	seguir.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	col.add_child(seguir)
+	var parpadeo := create_tween().set_loops()
+	parpadeo.tween_property(seguir, "modulate:a", 0.25, 0.6)
+	parpadeo.tween_property(seguir, "modulate:a", 1.0, 0.6)
+	_abierta_t = Time.get_ticks_msec()
+
+
+## Un toque (o clic) en cualquier parte cierra; arrastrar para mirar la
+## lista no cierra. Los primeros 0,6 s no cuenta (el toque que terminó el
+## partido no la cierra de golpe).
+func _input(event: InputEvent) -> void:
+	var apretado := false
+	var pos := Vector2.ZERO
+	if event is InputEventScreenTouch:
+		apretado = event.pressed
+		pos = event.position
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		apretado = event.pressed
+		pos = event.position
+	else:
+		return
+	if apretado:
+		_toque_desde = pos
+		return
+	if _cerrando or Time.get_ticks_msec() - _abierta_t < 600 or pos.distance_to(_toque_desde) > 24.0:
+		return
+	_cerrando = true
+	get_viewport().set_input_as_handled()
+	cerrada.emit()
+	queue_free()
 
 
 func _escudo(club: String) -> Control:

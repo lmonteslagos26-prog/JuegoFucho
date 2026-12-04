@@ -13,6 +13,8 @@ const OCASIONES_MIN := 1
 const OCASIONES_MAX := 7
 ## Minutos de partido por segundo de reloj entre jugada y jugada.
 const MINUTOS_POR_SEGUNDO := 6.0
+## Segundos que se ve el marcador final antes de pasar a las notas.
+const PAUSA_FINAL := 1.8
 
 
 # ============================================================ JUGADA
