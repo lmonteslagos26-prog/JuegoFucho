@@ -40,31 +40,43 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 80
-theme_override_constants/margin_top = 150
-theme_override_constants/margin_right = 80
-theme_override_constants/margin_bottom = 90
+theme_override_constants/margin_left = 90
+theme_override_constants/margin_top = 50
+theme_override_constants/margin_right = 90
+theme_override_constants/margin_bottom = 40
 
-[node name="Columna" type="VBoxContainer" parent="Margen"]
+[node name="Fila" type="HBoxContainer" parent="Margen"]
 layout_mode = 2
-theme_override_constants/separation = 26
+theme_override_constants/separation = 90
 
-[node name="Escudo" type="TextureRect" parent="Margen/Columna"]
-custom_minimum_size = Vector2(220, 220)
+[node name="Logo" type="VBoxContainer" parent="Margen/Fila"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 14
+
+[node name="Botones" type="VBoxContainer" parent="Margen/Fila"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 22
+
+[node name="Escudo" type="TextureRect" parent="Margen/Fila/Logo"]
+custom_minimum_size = Vector2(170, 170)
 layout_mode = 2
 size_flags_horizontal = 4
 texture = ExtResource("3_escudo")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Titulo" type="Label" parent="Margen/Columna"]
+[node name="Titulo" type="Label" parent="Margen/Fila/Logo"]
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
 theme_override_font_sizes/font_size = 120
 text = "FUCHO"
 horizontal_alignment = 1
 
-[node name="Subtitulo" type="Label" parent="Margen/Columna"]
+[node name="Subtitulo" type="Label" parent="Margen/Fila/Logo"]
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
 theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
@@ -72,7 +84,7 @@ theme_override_font_sizes/font_size = 40
 text = "M Á N A G E R"
 horizontal_alignment = 1
 
-[node name="Lema" type="Label" parent="Margen/Columna"]
+[node name="Lema" type="Label" parent="Margen/Fila/Logo"]
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
 theme_override_colors/font_color = Color(1, 1, 1, 0.65)
@@ -80,30 +92,30 @@ text = "De la quinta división a la gloria"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Espacio" type="Control" parent="Margen/Columna"]
+[node name="Espacio" type="Control" parent="Margen/Fila/Botones"]
+visible = false
 layout_mode = 2
-size_flags_vertical = 3
 
-[node name="BotonJugar" type="Button" parent="Margen/Columna"]
+[node name="BotonJugar" type="Button" parent="Margen/Fila/Botones"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 120)
+custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_type_variation = &"BotonPrincipal"
 text = "Jugar"
 
-[node name="BotonContinuar" type="Button" parent="Margen/Columna"]
+[node name="BotonContinuar" type="Button" parent="Margen/Fila/Botones"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 110)
+custom_minimum_size = Vector2(0, 96)
 layout_mode = 2
 text = "Continuar"
 
-[node name="BotonOpciones" type="Button" parent="Margen/Columna"]
+[node name="BotonOpciones" type="Button" parent="Margen/Fila/Botones"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 text = "Opciones"
 
-[node name="Version" type="Label" parent="Margen/Columna"]
+[node name="Version" type="Label" parent="Margen/Fila/Botones"]
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
 theme_override_colors/font_color = Color(1, 1, 1, 0.35)

@@ -95,40 +95,49 @@ func _armar() -> void:
 	for lado in ["left", "right", "top", "bottom"]:
 		margen.add_theme_constant_override("margin_" + lado, 16)
 	add_child(margen)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	margen.add_child(col)
-	_info = _etiqueta(22, Color(0.75, 0.78, 0.82))
-	col.add_child(_info)
-	_marcador = _etiqueta(38, Color.WHITE)
-	col.add_child(_marcador)
+	# En horizontal: la cancha a la izquierda, a toda la altura; a la derecha
+	# el marcador, el relato y los botones.
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 20)
+	margen.add_child(fila)
 	# La cancha ocupa todo el espacio libre (se dibuja a escala, sin estirarse).
 	_cancha = JugadaClave.new()
 	_defensa = DefensaClave.new()
 	for c in [_cancha, _defensa]:
 		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		c.custom_minimum_size = Vector2(0, 300)
-		col.add_child(c)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.size_flags_stretch_ratio = 1.6
+		c.custom_minimum_size = Vector2(300, 300)
+		fila.add_child(c)
 	_cancha.terminada.connect(_al_terminar_jugada)
 	_defensa.terminada.connect(_al_terminar_defensa)
 	_defensa.visible = false
-	_relato = _etiqueta(22, Color(0.9, 0.9, 0.9))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.custom_minimum_size = Vector2(380, 0)
+	fila.add_child(col)
+	_info = _etiqueta(22, Color(0.75, 0.78, 0.82))
+	col.add_child(_info)
+	_marcador = _etiqueta(38, Color.WHITE)
+	col.add_child(_marcador)
+	_relato = _etiqueta(24, Color(0.9, 0.9, 0.9))
 	_relato.custom_minimum_size = Vector2(0, 62)
+	_relato.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_relato.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	col.add_child(_relato)
-	var botones := HBoxContainer.new()
+	var botones := VBoxContainer.new()
 	botones.add_theme_constant_override("separation", 12)
 	col.add_child(botones)
 	_boton_simular = Button.new()
 	_boton_simular.text = "Simular el resto"
 	_boton_simular.custom_minimum_size = Vector2(0, 80)
-	_boton_simular.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_boton_simular.pressed.connect(_simular_resto)
 	botones.add_child(_boton_simular)
 	_boton_seguir = Button.new()
 	_boton_seguir.text = "Continuar"
 	_boton_seguir.theme_type_variation = &"BotonPrincipal"
 	_boton_seguir.custom_minimum_size = Vector2(0, 80)
-	_boton_seguir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_boton_seguir.visible = false
 	_boton_seguir.pressed.connect(_continuar)
 	botones.add_child(_boton_seguir)
@@ -346,14 +355,21 @@ func _descanso() -> void:
 	var margen := MarginContainer.new()
 	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for lado in ["left", "right"]:
-		margen.add_theme_constant_override("margin_" + lado, 28)
-	margen.add_theme_constant_override("margin_top", 60)
-	margen.add_theme_constant_override("margin_bottom", 40)
+		margen.add_theme_constant_override("margin_" + lado, 48)
+	margen.add_theme_constant_override("margin_top", 28)
+	margen.add_theme_constant_override("margin_bottom", 28)
 	_panel_descanso.add_child(margen)
+	# En horizontal: a la izquierda el marcador y la explicación; a la
+	# derecha las opciones y el botón.
+	var dos := HBoxContainer.new()
+	dos.add_theme_constant_override("separation", 40)
+	margen.add_child(dos)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	margen.add_child(col)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_stretch_ratio = 0.8
+	dos.add_child(col)
 	var titulo := _etiqueta(44, DORADO)
 	titulo.text = "DESCANSO"
 	col.add_child(titulo)
@@ -364,6 +380,14 @@ func _descanso() -> void:
 	var estado := _etiqueta(22, Color(0.75, 0.78, 0.82))
 	estado.text = "Vas ganando: cuida la ventaja." if dif > 0 else ("Vas empatando: todo por jugar." if dif == 0 else "Vas perdiendo: hay que reaccionar.")
 	col.add_child(estado)
+	_ayuda_descanso = _etiqueta(22, Color(0.85, 0.87, 0.9))
+	_ayuda_descanso.custom_minimum_size = Vector2(0, 92)
+	col.add_child(_ayuda_descanso)
+	col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dos.add_child(col)
 	col.add_child(_titulo_bloque("CHARLA AL EQUIPO"))
 	var rejilla := GridContainer.new()
 	rejilla.columns = 2
@@ -384,9 +408,6 @@ func _descanso() -> void:
 		fila.add_child(_opcion(str(c[1]), grupo_cambio, c[0] == "igual", func():
 			_cambio = str(c[0])
 			_mostrar_ayuda()))
-	_ayuda_descanso = _etiqueta(21, Color(0.85, 0.87, 0.9))
-	_ayuda_descanso.custom_minimum_size = Vector2(0, 92)
-	col.add_child(_ayuda_descanso)
 	_mostrar_ayuda()
 	var seguir := Button.new()
 	seguir.text = "Segundo tiempo"
@@ -409,7 +430,7 @@ func _opcion(texto: String, grupo: ButtonGroup, marcado: bool, al_tocar: Callabl
 	b.toggle_mode = true
 	b.button_group = grupo
 	b.button_pressed = marcado
-	b.custom_minimum_size = Vector2(0, 76)
+	b.custom_minimum_size = Vector2(0, 72)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size", 24)
 	b.add_theme_color_override("font_pressed_color", DORADO)

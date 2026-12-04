@@ -78,8 +78,8 @@ static func _pantalla(padre: Node, titulo: String, con_volver: bool = true) -> A
 	var margen := MarginContainer.new()
 	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for lado in ["margin_left", "margin_right"]:
-		margen.add_theme_constant_override(lado, 24)
-	margen.add_theme_constant_override("margin_top", 44)
+		margen.add_theme_constant_override(lado, 40)
+	margen.add_theme_constant_override("margin_top", 20)
 	margen.add_theme_constant_override("margin_bottom", 24)
 	pantalla.add_child(margen)
 	var col := VBoxContainer.new()
@@ -147,7 +147,7 @@ static func estadisticas(padre: Node) -> void:
 		[t.gf, "Goles a favor"], [t.gc, "Goles en contra"], [("+%d" % dg) if dg > 0 else str(dg), "Diferencia"],
 		[Juego.temporada, "Temporadas"], [ascensos, "Ascensos"], [c.despidos, "Despidos"]]
 	var rejilla := GridContainer.new()
-	rejilla.columns = 3
+	rejilla.columns = 6
 	rejilla.add_theme_constant_override("h_separation", 10)
 	rejilla.add_theme_constant_override("v_separation", 10)
 	col.add_child(rejilla)
@@ -157,7 +157,7 @@ static func estadisticas(padre: Node) -> void:
 		var color := Color.WHITE
 		if datos[i][1] == "Títulos" and int(datos[i][0]) > 0:
 			color = DORADO
-		var n := etiqueta(str(datos[i][0]), 38, color)
+		var n := etiqueta(str(datos[i][0]), 34, color)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caja.add_child(n)
 		var e := etiqueta(datos[i][1], 18, SUAVE)

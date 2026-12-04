@@ -39,15 +39,16 @@ layout_mode = 2
 theme_type_variation = &"PanelBarra"
 
 [node name="Margen" type="MarginContainer" parent="Columna/BarraSuperior"]
+theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_top = 6
 layout_mode = 2
-theme_override_constants/margin_top = 40
 
 [node name="Fila" type="HBoxContainer" parent="Columna/BarraSuperior/Margen"]
 layout_mode = 2
 theme_override_constants/separation = 20
 
 [node name="Escudo" type="TextureRect" parent="Columna/BarraSuperior/Margen/Fila"]
-custom_minimum_size = Vector2(84, 84)
+custom_minimum_size = Vector2(60, 60)
 layout_mode = 2
 texture = ExtResource("2_escudo")
 expand_mode = 1
@@ -59,10 +60,10 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 2
 
 [node name="NombreClub" type="Label" parent="Columna/BarraSuperior/Margen/Fila/Datos"]
+theme_override_font_sizes/font_size = 32
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 36
 text = "Deportivo Fucho"
 text_overrun_behavior = 3
 
@@ -74,12 +75,13 @@ theme_override_font_sizes/font_size = 22
 text = "División 5  ·  Temporada 1  ·  Jornada 1"
 text_overrun_behavior = 3
 
-[node name="Dinero" type="Label" parent="Columna/BarraSuperior/Margen/Fila/Datos"]
+[node name="Dinero" type="Label" parent="Columna/BarraSuperior/Margen/Fila"]
+theme_override_font_sizes/font_size = 30
+size_flags_vertical = 4
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
 theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
-theme_override_font_sizes/font_size = 26
 text = "$ 50.000"
 
 [node name="BotonMenu" type="Button" parent="Columna/BarraSuperior/Margen/Fila"]
@@ -97,91 +99,115 @@ theme_override_constants/margin_top = 32
 theme_override_constants/margin_right = 32
 theme_override_constants/margin_bottom = 32
 
-[node name="PaginaInicio" type="VBoxContainer" parent="Columna/Contenido"]
+[node name="PaginaInicio" type="HBoxContainer" parent="Columna/Contenido"]
+theme_override_constants/separation = 24
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 28
 
-[node name="TarjetaPartido" type="PanelContainer" parent="Columna/Contenido/PaginaInicio"]
+[node name="Izquierda" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.85
+
+[node name="TarjetaPartido" type="PanelContainer" parent="Columna/Contenido/PaginaInicio/Izquierda"]
+size_flags_vertical = 3
 layout_mode = 2
 theme_type_variation = &"Tarjeta"
 
-[node name="Columna" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio/TarjetaPartido"]
+[node name="Columna" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido"]
+theme_override_constants/separation = 16
 layout_mode = 2
-theme_override_constants/separation = 22
 
-[node name="Etiqueta" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna"]
+[node name="Etiqueta" type="Label" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna"]
 layout_mode = 2
 theme_type_variation = &"TextoEtiqueta"
 text = "PRÓXIMO PARTIDO"
 
-[node name="Equipos" type="HBoxContainer" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna"]
+[node name="Equipos" type="HBoxContainer" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="TuClub" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna/Equipos"]
+[node name="TuClub" type="Label" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna/Equipos"]
+theme_override_font_sizes/font_size = 30
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 1.0
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 32
 text = "Deportivo Fucho"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="Vs" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna/Equipos"]
+[node name="Vs" type="Label" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna/Equipos"]
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
 text = "vs"
 horizontal_alignment = 1
 
-[node name="Rival" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna/Equipos"]
+[node name="Rival" type="Label" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna/Equipos"]
+theme_override_font_sizes/font_size = 30
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 32
 text = "Atlético Ribera"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="BotonJugar" type="Button" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna"]
+[node name="BotonJugar" type="Button" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna"]
+theme_override_font_sizes/font_size = 28
+custom_minimum_size = Vector2(0, 92)
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 110)
 layout_mode = 2
 theme_type_variation = &"BotonPrincipal"
 text = "Jugar partido"
 
-[node name="Resultado" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaPartido/Columna"]
+[node name="DesplazarResultado" type="ScrollContainer" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Resultado" type="Label" parent="Columna/Contenido/PaginaInicio/Izquierda/TarjetaPartido/Columna/DesplazarResultado"]
+theme_override_font_sizes/font_size = 22
+size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 28
 text = "¡Victoria!  2 - 1"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="TarjetaObjetivo" type="PanelContainer" parent="Columna/Contenido/PaginaInicio"]
+[node name="Derecha" type="ScrollContainer" parent="Columna/Contenido/PaginaInicio"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+
+[node name="ColDerecha" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio/Derecha"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+
+[node name="TarjetaObjetivo" type="PanelContainer" parent="Columna/Contenido/PaginaInicio/Derecha/ColDerecha"]
 layout_mode = 2
 theme_type_variation = &"Tarjeta"
 
-[node name="Columna" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio/TarjetaObjetivo"]
+[node name="Columna" type="VBoxContainer" parent="Columna/Contenido/PaginaInicio/Derecha/ColDerecha/TarjetaObjetivo"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Etiqueta" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaObjetivo/Columna"]
+[node name="Etiqueta" type="Label" parent="Columna/Contenido/PaginaInicio/Derecha/ColDerecha/TarjetaObjetivo/Columna"]
 layout_mode = 2
 theme_type_variation = &"TextoEtiqueta"
 text = "OBJETIVO DE LA TEMPORADA"
 
-[node name="Texto" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaObjetivo/Columna"]
+[node name="Texto" type="Label" parent="Columna/Contenido/PaginaInicio/Derecha/ColDerecha/TarjetaObjetivo/Columna"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
 text = "Termina entre los 3 primeros para subir a la División 4."
 autowrap_mode = 3
 
-[node name="Puntos" type="Label" parent="Columna/Contenido/PaginaInicio/TarjetaObjetivo/Columna"]
+[node name="Puntos" type="Label" parent="Columna/Contenido/PaginaInicio/Derecha/ColDerecha/TarjetaObjetivo/Columna"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
@@ -189,23 +215,29 @@ text = "Llevas 0 puntos esta temporada."
 autowrap_mode = 3
 
 [node name="PaginaOtra" type="VBoxContainer" parent="Columna/Contenido"]
+theme_override_constants/separation = 12
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_constants/separation = 20
 
-[node name="TituloSeccion" type="Label" parent="Columna/Contenido/PaginaOtra"]
+[node name="Encabezado" type="HBoxContainer" parent="Columna/Contenido/PaginaOtra"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="TituloSeccion" type="Label" parent="Columna/Contenido/PaginaOtra/Encabezado"]
+theme_override_font_sizes/font_size = 44
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 52
 text = "Plantilla"
 
-[node name="TextoSeccion" type="Label" parent="Columna/Contenido/PaginaOtra"]
+[node name="TextoSeccion" type="Label" parent="Columna/Contenido/PaginaOtra/Encabezado"]
+theme_override_font_sizes/font_size = 22
+size_flags_vertical = 4
+size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
-theme_override_font_sizes/font_size = 30
 text = "Próximamente."
 autowrap_mode = 3
 
@@ -230,8 +262,8 @@ layout_mode = 2
 theme_type_variation = &"PanelBarra"
 
 [node name="Margen" type="MarginContainer" parent="Columna/BarraInferior"]
+theme_override_constants/margin_bottom = 6
 layout_mode = 2
-theme_override_constants/margin_bottom = 24
 
 [node name="BotonesNav" type="HBoxContainer" parent="Columna/BarraInferior/Margen"]
 unique_name_in_owner = true

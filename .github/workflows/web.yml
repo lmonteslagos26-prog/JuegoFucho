@@ -53,6 +53,8 @@ jobs:
           "$RUNNER_TEMP/godot" --headless --path . --export-release "Web" build/web/index.html 2>&1 | tee exportar.log
           test -f build/web/index.html && test -f build/web/index.pck
           if grep -E "SCRIPT ERROR|Parse Error" exportar.log; then exit 1; fi
+          # Para instalarlo en el teléfono ("Agregar a inicio"): íconos y manifiesto.
+          cp web/*.png web/manifest.json build/web/
 
       - uses: actions/upload-pages-artifact@v3
         with:
