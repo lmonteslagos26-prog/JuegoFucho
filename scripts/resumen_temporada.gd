@@ -6,6 +6,7 @@ extends Control
 const DORADO := Color(0.961, 0.773, 0.259)
 const VERDE := Color(0.18, 0.8, 0.44)
 const ROJO := Color(0.91, 0.3, 0.24)
+const PantallaCarrera = preload("res://scripts/pantalla_carrera.gd")
 
 
 func _ready() -> void:
@@ -43,6 +44,25 @@ func _armar(r: Dictionary) -> void:
 		_texto(tarjeta, r.cambio_liga, 30, VERDE if r.get("ascenso", false) else ROJO)
 	if r.has("champions"):
 		_texto(tarjeta, r.champions, 24, DORADO)
+
+	# La directiva: su juicio, el bono y si te despide.
+	var dir: Dictionary = r.get("directiva", {})
+	if not dir.is_empty():
+		tarjeta = _tarjeta(c, "LA DIRECTIVA")
+		var bien: bool = str(dir.get("grado", "")) in ["superado", "cumplido"]
+		_texto(tarjeta, str(dir.texto), 26, VERDE if bien else ROJO)
+		var bono := int(dir.get("bono", 0))
+		if bono != 0:
+			_texto(tarjeta, ("Bono para fichajes: +%s" if bono > 0 else "Recorte del presupuesto: %s") % Juego.dinero_corto(bono), 22,
+				DORADO if bono > 0 else ROJO)
+		if dir.get("despedido", false):
+			_texto(tarjeta, "Te despidieron. Elige tu próximo club al empezar la temporada.", 24, ROJO)
+		elif not Juego.carrera.eres_dueno():
+			tarjeta.add_child(PantallaCarrera.barra("Confianza de la directiva", Juego.carrera.confianza,
+				PantallaCarrera.color_confianza(Juego.carrera.confianza)))
+		if not Juego.carrera.ofertas.is_empty() and not Juego.carrera.despedido:
+			_texto(tarjeta, "¡Tienes %d oferta%s de otros clubes!" % [Juego.carrera.ofertas.size(),
+				"" if Juego.carrera.ofertas.size() == 1 else "s"], 24, DORADO)
 
 	# Copas y Champions
 	if not r.get("copas", []).is_empty():
@@ -209,6 +229,13 @@ func _texto(padre: Control, texto: String, tam: int, color: Color = Color.WHITE)
 
 
 func _al_tocar_siguiente() -> void:
+	if not Juego.carrera.ofertas.is_empty():
+		PantallaCarrera.ofertas(self, _empezar_siguiente)
+		return
+	_empezar_siguiente()
+
+
+func _empezar_siguiente() -> void:
 	Juego.siguiente_temporada()
 	get_tree().change_scene_to_file("res://escenas/hub_manager.tscn")
 

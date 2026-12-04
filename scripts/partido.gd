@@ -12,6 +12,7 @@ signal terminado(datos: Dictionary)
 
 const JA = preload("res://datos/jugadas.gd")
 const JugadaClave = preload("res://scripts/jugada_clave.gd")
+const K = preload("res://datos/carrera.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
 
 var datos: Dictionary = {}
@@ -25,7 +26,12 @@ var jugaste := false
 var acciones := {}
 var _ocasiones := 1
 var _cerrado := false
-var _estado := "corriendo"  # "corriendo", "jugada", "final"
+var _estado := "corriendo"  # "corriendo", "jugada", "descanso", "final"
+## Probabilidad de que una ocasión simulada sea gol (cambia en el descanso).
+var _prob_gol := 0.3
+var _descanso_hecho := false
+var _charla := ""
+var _cambio := "igual"
 var _pausa := 0.0
 var _colores_tuyo: Array = []
 var _colores_rival: Array = []
@@ -45,6 +51,7 @@ func iniciar(d: Dictionary) -> void:
 	_colores_rival = _colores(str(d.rival))
 	var n := clampi(roundi(float(d.xg_tuyo) * JA.OCASIONES_POR_GOL + randfn(0.0, 0.6)), JA.OCASIONES_MIN, JA.OCASIONES_MAX)
 	_ocasiones = n
+	_prob_gol = clampf(float(d.xg_tuyo) / float(n), 0.05, 0.9)
 	for i in n:
 		eventos.append({"min": randi_range(3, 88), "tipo": "ocasion"})
 	for i in Juego._poisson(float(d.xg_rival)):
@@ -138,8 +145,10 @@ func _actualizar() -> void:
 	var ga := goles_tuyos if local else goles_rival
 	var gb := goles_rival if local else goles_tuyos
 	_marcador.text = "%s  %d - %d  %s" % [a, ga, gb, b]
-	var reloj := "Final" if _estado == "final" else "%d'" % mini(90, int(minuto))
+	var reloj := "Final" if _estado == "final" else ("Descanso" if _estado == "descanso" else "%d'" % mini(90, int(minuto)))
 	_info.text = "%s  ·  %s" % [str(datos.texto), reloj]
+	if Juego.carrera.es_derbi(Juego.nombre_club, str(datos.rival)):
+		_info.text = "DERBI  ·  " + _info.text
 
 
 func _contar(texto: String) -> void:
@@ -155,6 +164,8 @@ func _process(delta: float) -> void:
 		_pausa -= delta
 		return
 	minuto += delta * JA.MINUTOS_POR_SEGUNDO
+	if not _descanso_hecho and minuto > 45.0:
+		minuto = 45.0
 	while not eventos.is_empty() and eventos[0].min <= minuto:
 		var ev: Dictionary = eventos.pop_front()
 		minuto = float(ev.min)
@@ -168,6 +179,9 @@ func _process(delta: float) -> void:
 			jugaste = true
 			_cancha.empezar(datos.equipo_tuyo, datos.equipo_rival, _colores_tuyo, _colores_rival)
 		_actualizar()
+		return
+	if not _descanso_hecho and minuto >= 45.0:
+		_descanso()
 		return
 	if minuto >= 90.0:
 		_final()
@@ -192,7 +206,7 @@ func _simular_resto() -> void:
 	if not jugaste:
 		terminado.emit({})
 		return
-	var p := clampf(float(datos.xg_tuyo) / float(_ocasiones), 0.05, 0.9)
+	var p := _prob_gol
 	if _estado == "jugada":
 		# La jugada que estabas jugando: si ya terminó cuenta, si no se simula.
 		if _cancha.estado == "fin":
@@ -235,3 +249,168 @@ func _continuar() -> void:
 		return
 	_cerrado = true
 	terminado.emit({"rival": datos.rival, "goles_tuyos": goles_tuyos, "goles_rival": goles_rival, "jugadas": jugadas, "acciones": acciones})
+
+
+# ================================================================ DESCANSO
+## En el entretiempo eliges una charla y un cambio táctico: cambian cuántas
+## ocasiones tienes en el segundo tiempo y cuántos goles te pueden hacer.
+
+const TEXTO_CHARLA := {
+	"animar": "Funciona casi siempre, con un efecto moderado.",
+	"exigir": "Bueno si vas empatando o perdiendo. Si vas ganando, puede poner nervioso al equipo.",
+	"calma": "Ideal para cuidar una ventaja. Si vas perdiendo, el equipo puede dormirse.",
+	"criticar": "Todo o nada: puede despertar al equipo o hundirlo.",
+}
+const TEXTO_CAMBIO := {
+	"defender": "Menos ocasiones para ti y menos para el rival.",
+	"igual": "Sigues con el mismo plan.",
+	"atacar": "Más ocasiones para ti, pero el rival también llega más.",
+}
+const REACCION_BIEN := {
+	"animar": "¡Los jugadores salen enchufados!",
+	"exigir": "El equipo responde: salen a morder.",
+	"calma": "El equipo sale tranquilo y concentrado.",
+	"criticar": "¡Funcionó! Salen furiosos a buscar el partido.",
+}
+const REACCION_MAL := {
+	"animar": "Los jugadores no parecen convencidos.",
+	"exigir": "La presión les pesa: salen nerviosos.",
+	"calma": "Demasiada calma: el equipo sale dormido.",
+	"criticar": "Se te fue la mano: el vestuario está molesto.",
+}
+
+var _panel_descanso: Control
+var _ayuda_descanso: Label
+
+
+func _descanso() -> void:
+	_estado = "descanso"
+	_descanso_hecho = true
+	_contar("45'  Descanso.")
+	_actualizar()
+	_cancha.esperar()
+	_panel_descanso = ColorRect.new()
+	(_panel_descanso as ColorRect).color = Color(0.03, 0.05, 0.08, 0.94)
+	_panel_descanso.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_panel_descanso.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_panel_descanso)
+	var margen := MarginContainer.new()
+	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for lado in ["left", "right"]:
+		margen.add_theme_constant_override("margin_" + lado, 28)
+	margen.add_theme_constant_override("margin_top", 60)
+	margen.add_theme_constant_override("margin_bottom", 40)
+	_panel_descanso.add_child(margen)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	margen.add_child(col)
+	var titulo := _etiqueta(44, DORADO)
+	titulo.text = "DESCANSO"
+	col.add_child(titulo)
+	var marcador := _etiqueta(30, Color.WHITE)
+	marcador.text = _marcador.text
+	col.add_child(marcador)
+	var dif := goles_tuyos - goles_rival
+	var estado := _etiqueta(22, Color(0.75, 0.78, 0.82))
+	estado.text = "Vas ganando: cuida la ventaja." if dif > 0 else ("Vas empatando: todo por jugar." if dif == 0 else "Vas perdiendo: hay que reaccionar.")
+	col.add_child(estado)
+	col.add_child(_titulo_bloque("CHARLA AL EQUIPO"))
+	var rejilla := GridContainer.new()
+	rejilla.columns = 2
+	rejilla.add_theme_constant_override("h_separation", 12)
+	rejilla.add_theme_constant_override("v_separation", 12)
+	col.add_child(rejilla)
+	var grupo_charla := ButtonGroup.new()
+	for ch in K.CHARLAS:
+		rejilla.add_child(_opcion(str(ch[1]), grupo_charla, false, func():
+			_charla = str(ch[0])
+			_mostrar_ayuda()))
+	col.add_child(_titulo_bloque("CAMBIO TÁCTICO"))
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 12)
+	col.add_child(fila)
+	var grupo_cambio := ButtonGroup.new()
+	for c in K.CAMBIOS:
+		fila.add_child(_opcion(str(c[1]), grupo_cambio, c[0] == "igual", func():
+			_cambio = str(c[0])
+			_mostrar_ayuda()))
+	_ayuda_descanso = _etiqueta(21, Color(0.85, 0.87, 0.9))
+	_ayuda_descanso.custom_minimum_size = Vector2(0, 92)
+	col.add_child(_ayuda_descanso)
+	_mostrar_ayuda()
+	var seguir := Button.new()
+	seguir.text = "Segundo tiempo"
+	seguir.theme_type_variation = &"BotonPrincipal"
+	seguir.custom_minimum_size = Vector2(0, 88)
+	seguir.pressed.connect(_segundo_tiempo)
+	col.add_child(seguir)
+
+
+func _titulo_bloque(texto: String) -> Label:
+	var l := _etiqueta(22, DORADO)
+	l.text = texto
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return l
+
+
+func _opcion(texto: String, grupo: ButtonGroup, marcado: bool, al_tocar: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto
+	b.toggle_mode = true
+	b.button_group = grupo
+	b.button_pressed = marcado
+	b.custom_minimum_size = Vector2(0, 76)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_color_override("font_pressed_color", DORADO)
+	b.pressed.connect(al_tocar)
+	return b
+
+
+func _mostrar_ayuda() -> void:
+	var t := "Elige una charla para el vestuario." if _charla == "" else str(TEXTO_CHARLA[_charla])
+	_ayuda_descanso.text = t + "\n" + str(TEXTO_CAMBIO[_cambio])
+
+
+## Aplica la charla y el cambio y arma el segundo tiempo de nuevo.
+func _segundo_tiempo() -> void:
+	var dif := goles_tuyos - goles_rival
+	var i := 2 if dif > 0 else (3 if dif == 0 else 4)
+	var f_tuyo := 1.0
+	var f_rival := 1.0
+	var relato := []
+	for ch in K.CHARLAS:
+		if ch[0] != _charla:
+			continue
+		var bien := randf() < float(ch[i])
+		var efecto := float(ch[5]) if bien else float(ch[6])
+		f_tuyo *= 1.0 + efecto
+		f_rival *= 1.0 - 0.3 * efecto
+		relato.append(REACCION_BIEN[_charla] if bien else REACCION_MAL[_charla])
+		for e in datos.equipo_tuyo.get("jugaron", []):
+			var id := str(e.j.id)
+			acciones[id] = float(acciones.get(id, 0.0)) + (K.NOTA_CHARLA if bien else -K.NOTA_CHARLA)
+	for c in K.CAMBIOS:
+		if c[0] == _cambio:
+			f_tuyo *= float(c[2])
+			f_rival *= float(c[3])
+			if c[0] != "igual":
+				relato.append("Cambio táctico: %s." % str(c[1]).to_lower())
+	# El segundo tiempo se sortea de nuevo con los cambios.
+	eventos = eventos.filter(func(e): return int(e.min) <= 45)
+	var xg := float(datos.xg_tuyo) * 0.5 * f_tuyo
+	var n := clampi(roundi(xg * JA.OCASIONES_POR_GOL + randfn(0.0, 0.4)), 0, JA.OCASIONES_MAX - 1)
+	for k in n:
+		eventos.append({"min": randi_range(47, 88), "tipo": "ocasion"})
+	for k in Juego._poisson(float(datos.xg_rival) * 0.5 * f_rival):
+		eventos.append({"min": randi_range(46, 90), "tipo": "gol_rival"})
+	eventos.sort_custom(func(a, b): return a.min < b.min)
+	_prob_gol = clampf(xg / maxf(1.0, n), 0.05, 0.9)
+	jugaste = true
+	_panel_descanso.queue_free()
+	_contar("46'  " + (" ".join(relato) if not relato.is_empty() else "Empieza el segundo tiempo."))
+	_estado = "corriendo"
+	minuto = 45.5
+	_pausa = 0.8
+	_actualizar()

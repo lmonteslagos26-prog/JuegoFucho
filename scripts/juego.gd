@@ -17,6 +17,7 @@ const Paises = preload("res://datos/paises.gd")
 const Temporada = preload("res://scripts/temporada.gd")
 const Cal = preload("res://datos/calendario.gd")
 const PalmaresHistorico = preload("res://datos/palmares_historico.gd")
+const Carrera = preload("res://scripts/carrera.gd")
 
 ## Liga donde empieza quien crea su propio club (la más baja).
 const LIGA_INICIAL := "division5"
@@ -57,6 +58,8 @@ var tacticas = Tacticas.new(self)
 var instalaciones = Instalaciones.new(self)
 ## La temporada día por día: ligas, copas, Champions, ascensos (scripts/temporada.gd).
 var temp = Temporada.new(self)
+## Tu carrera de mánager: directiva, despidos, ofertas, titulares (scripts/carrera.gd).
+var carrera = Carrera.new(self)
 ## Clubes de cada liga (cambian con los ascensos y descensos): id -> [nombres]
 var miembros: Dictionary = {}
 ## Nivel de los clubes que bajaron a la League Two (de fondo): club -> media
@@ -93,6 +96,8 @@ func nueva_carrera(nombre: String, dinero_inicial: int = 50000, id_liga: String 
 	# Carrera nueva: los jugadores vuelven a ser los del archivo de la liga.
 	mercado.nueva_carrera()
 	_crear_mundo()
+	carrera = Carrera.new(self)
+	carrera.nueva_carrera()
 	_empezar_temporada(false)
 
 
@@ -110,6 +115,7 @@ func _empezar_temporada(pretemporada: bool) -> void:
 	_sortear_formas()
 	temp.empezar()
 	_enlazar_liga()
+	carrera.empezar_temporada()
 	_preparar_proximo_partido()
 	guardar_partida()
 
@@ -601,6 +607,8 @@ func jugar_partido_rapido() -> Dictionary:
 		resultado.merge(tuyo, true)
 		resultado.descanso = false
 	puntos = int(tabla.get(nombre_club, {}).get("pts", 0))
+	if not tuyo.is_empty():
+		carrera.despues_del_partido(resultado)
 	resultado.avisos = temp.avisos.duplicate() + tacticas.avisos.duplicate() + _avisos_mercado
 	_avisos_mercado = []
 	partido_jugado = {}
@@ -1589,29 +1597,64 @@ func _ajustar_atributos(j: Dictionary, cambio: int, edad: int) -> void:
 ## El objetivo de la directiva depende de la fama de tu club en su liga:
 ## los grandes deben pelear arriba, los chicos salvarse.
 ## Devuelve {puesto (hay que terminar en ese puesto o mejor), texto}.
-func objetivo() -> Dictionary:
-	var clubes := clubes_de_la_liga()
+func objetivo(club: String = "") -> Dictionary:
+	if club == "":
+		club = nombre_club
+	var id_liga := liga_de_club(club)
+	if id_liga == "":
+		id_liga = liga_id
+	var clubes := clubes_de(id_liga)
 	var total := clubes.size()
 	var por_fama := clubes.duplicate()
 	por_fama.sort_custom(func(a, b): return mercado.info_club(a).rep > mercado.info_club(b).rep)
-	var esperado := por_fama.find(nombre_club) + 1
-	var nombre_liga: String = liga_actual().nombre
-	if liga_id == "premier":
+	var esperado := por_fama.find(club) + 1
+	var nombre_liga: String = liga(id_liga).nombre
+	if id_liga == "premier":
 		var cl: int = temp.cupos_premier()
 		if esperado <= 6:
 			return {"puesto": cl, "texto": "Termina entre los %d primeros para jugar la Liga de Campeones." % cl}
 		if esperado <= 12:
 			return {"puesto": 10, "texto": "Termina en la mitad de arriba de la tabla (10º o mejor)."}
 		return {"puesto": total - 3, "texto": "Sálvate del descenso: los 3 últimos bajan a la Championchip."}
-	if liga_id in ["championship", "league_one"]:
-		var arriba: String = liga(Temporada.LIGAS_INGLESAS[Temporada.LIGAS_INGLESAS.find(liga_id) - 1]).nombre
+	if id_liga in ["championship", "league_one"]:
+		var arriba: String = liga(Temporada.LIGAS_INGLESAS[Temporada.LIGAS_INGLESAS.find(id_liga) - 1]).nombre
 		if esperado <= 6:
 			return {"puesto": 2, "ascenso": true, "texto": "Sube a la %s: los 2 primeros suben directo y del 3º al 6º juegan el play-off." % arriba}
 		if esperado <= 14:
 			return {"puesto": 6, "texto": "Entra a los play-offs de ascenso (6º o mejor)."}
-		var bajan := 4 if liga_id == "league_one" else 3
+		var bajan := 4 if id_liga == "league_one" else 3
 		return {"puesto": total - bajan, "texto": "Sálvate del descenso: los %d últimos bajan." % bajan}
 	return {"puesto": 3, "texto": "Termina entre los 3 primeros de la %s." % nombre_liga}
+
+
+## Pasas a dirigir otro club (te despidieron o aceptaste una oferta). Tu
+## presupuesto queda en el club viejo y recibes el del nuevo.
+func cambiar_de_club(nuevo: String) -> void:
+	var viejo := nombre_club
+	var nueva_liga := liga_de_club(nuevo)
+	mercado.presupuestos[viejo] = dinero
+	dinero = int(mercado.presupuestos.get(nuevo, 0))
+	mercado.presupuestos.erase(nuevo)
+	nombre_club = nuevo
+	liga_id = nueva_liga
+	division = int(liga(nueva_liga).get("nivel", division))
+	mercado.ofertas = []
+	mercado.negociaciones = {}
+	mercado.acuerdos = {}
+	tacticas.tactica = Tacticas.tactica_vacia()
+	tacticas.olvidar(viejo)
+	tacticas.olvidar(nuevo)
+	instalaciones.acumulado = 0.0
+	instalaciones.jornadas = 0
+	resultados = []
+	_liga_de_club_cache = {}
+	_indice_sucio = true
+	mercado.limpiar_cache()
+	_limpiar_caches()
+	carrera.llegar_a(nuevo)
+	_enlazar_liga()
+	_preparar_proximo_partido()
+	guardar_partida()
 
 
 func puestos_objetivo() -> int:
@@ -1685,12 +1728,23 @@ func _cerrar_temporada() -> void:
 	var dinero_antes := dinero
 	var liga_antes := liga_id
 	var mov: Array = temp.calcular_movimientos()
+	# La directiva juzga la temporada (su bono va en el presupuesto).
+	var sube := false
+	var baja := false
+	for x in mov:
+		if x.club == nombre_club:
+			sube = str(x.como).begins_with("asciende")
+			baja = not sube
+	if pos == 1:
+		carrera._noticia("¡%s, CAMPEÓN DE LA %s!" % [nombre_club.to_upper(), str(liga_actual().nombre).to_upper()], "oro")
+	resumen_final["directiva"] = carrera.evaluar_temporada(pos, obj, sube, baja)
 	temp.cerrar_copas()
 	var cierre: Dictionary = mercado.fin_de_temporada(temp.tablas_finales())
 	resumen_final["presupuesto"] = cierre.presupuesto
 	resumen_final["premio_final"] = dinero - dinero_antes
 	# Ascensos y descensos (con el presupuesto ya pagado en la liga que se jugó).
 	temp.aplicar_movimientos(mov)
+	carrera.despues_de_movimientos()
 	resumen_final["movimientos"] = mov.filter(func(x): return not str(x.hacia).begins_with("ext_") or x.desde == "league_one")
 	if liga_id != liga_antes:
 		var subio := int(liga(liga_id).get("nivel", 9)) < int(liga(liga_antes).get("nivel", 9))
@@ -1845,6 +1899,7 @@ func guardar_partida() -> void:
 		"mercado": mercado.guardar(),
 		"tactica": tacticas.guardar(),
 		"instalaciones": instalaciones.guardar(),
+		"carrera": carrera.guardar(),
 	}
 	var archivo := FileAccess.open(RUTA_PARTIDA, FileAccess.WRITE)
 	if archivo:
@@ -1920,6 +1975,8 @@ func cargar_partida() -> bool:
 		_enlazar_liga()
 	else:
 		_migrar_temporada(datos)
+	carrera = Carrera.new(self)
+	carrera.cargar(datos.get("carrera", {}))
 	_preparar_proximo_partido()
 	return true
 
