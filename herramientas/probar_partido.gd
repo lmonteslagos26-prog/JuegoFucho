@@ -133,7 +133,7 @@ func _correr() -> void:
 				_jugar(p._cancha, ["tiro", "regate", "pase", "listo"][n % 4])
 			else:
 				p._process(0.1)
-		var marcador: String = p._marcador.text
+		var marcador: String = p.texto_marcador()
 		p._continuar()
 		await process_frame
 		print("Pantalla: ", marcador, " | Hub: ", hub.get_node("%Resultado").text.replace("\n", " / ").left(220))

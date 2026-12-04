@@ -15,6 +15,7 @@ extends Control
 signal terminada(resultado: Dictionary)
 
 const JA = preload("res://datos/jugadas.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 const T = preload("res://datos/tacticas.gd")
 
 const ANCHO := 68.0  # ancho de la cancha (m)
@@ -23,9 +24,10 @@ const LARGO := 105.0  # largo de la cancha
 const PALO_IZQ := 30.34
 const PALO_DER := 37.66
 const RADIO_JUGADOR := 1.4
-const CESPED := Color(0.16, 0.45, 0.24)
-const CESPED_CLARO := Color(0.18, 0.49, 0.26)
-const LINEAS := Color(1, 1, 1, 0.75)
+const CESPED := Color(0.2, 0.55, 0.27)
+const CESPED_CLARO := Color(0.24, 0.62, 0.31)
+const CESPED_BORDE := Color(0.13, 0.38, 0.19)
+const LINEAS := Color(1, 1, 1, 0.85)
 const DORADO := Color(0.961, 0.773, 0.259)
 
 ## "espera" (sin jugada), "listo", "pase", "regate", "tiro", "fin"
@@ -782,7 +784,7 @@ func _draw() -> void:
 		return
 	var s := _escala()
 	var fuente := get_theme_default_font()
-	var r := maxf(12.0, RADIO_JUGADOR * s)
+	var r := maxf(15.0, RADIO_JUGADOR * 1.15 * s)
 	_dibujar_jugada(s, fuente, r)
 
 
@@ -792,14 +794,17 @@ func _dibujar_cancha() -> bool:
 	var esquina := _a_pantalla(Vector2(-1.5, -3.0))
 	var fondo := _fondo_visible()
 	var abajo := _a_pantalla(Vector2(ANCHO + 1.5, fondo + (3.0 if fondo >= LARGO else 0.0)))
-	draw_rect(Rect2(esquina, abajo - esquina), CESPED)
+	draw_rect(Rect2(esquina, abajo - esquina), CESPED_BORDE)
+	var adentro_a := _a_pantalla(Vector2(0, 0))
+	var adentro_b := _a_pantalla(Vector2(ANCHO, minf(fondo, LARGO)))
+	draw_rect(Rect2(adentro_a, adentro_b - adentro_a), CESPED)
 	var franja := 6.0
 	var y := 0.0
 	var n := 0
 	while y < fondo:
 		if n % 2 == 0:
-			var a := _a_pantalla(Vector2(-1.5, y))
-			var b := _a_pantalla(Vector2(ANCHO + 1.5, minf(fondo, y + franja)))
+			var a := _a_pantalla(Vector2(0, y))
+			var b := _a_pantalla(Vector2(ANCHO, minf(fondo, y + franja)))
 			draw_rect(Rect2(a, b - a), CESPED_CLARO)
 		y += franja
 		n += 1
@@ -858,47 +863,47 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		if k == _presiona and rv.aturdido <= 0.0 and (estado == "listo" or estado == "regate") \
 				and rv.pos.distance_to(tuyos[con_pelota].pos) < 6.0:
 			draw_arc(prv, r + 5.0, 0, TAU, 28, Color(1.0, 0.3, 0.25, 0.85), 3.0)
-		_jugador(prv, r, _color_rival.darkened(0.3) if rv.aturdido > 0.0 else _color_rival, _borde_rival)
+		_jugador(prv, r, _color_rival.darkened(0.3) if rv.aturdido > 0.0 else _color_rival, _borde_rival, _dorsal(rv))
 	if not portero.is_empty():
 		var en_piso: bool = portero.aturdido > 0.0
-		_jugador(_a_pantalla(portero.pos), r, Color(0.95, 0.85, 0.2).darkened(0.35 if en_piso else 0.0), Color(0.1, 0.1, 0.1))
+		_jugador(_a_pantalla(portero.pos), r, Color(0.95, 0.85, 0.2).darkened(0.35 if en_piso else 0.0), Color(0.1, 0.1, 0.1), _dorsal(portero))
 	# Tuyos
 	for i in tuyos.size():
 		var p := _a_pantalla(tuyos[i].pos)
 		if i == con_pelota and estado != "pase" and estado != "tiro":
 			var pulso := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)
 			draw_arc(p, r + 6.0 + pulso * 3.0, 0, TAU, 32, DORADO, 3.0)
-		_jugador(p, r, _color_tuyo, _borde_tuyo)
-		var nombre: String = tuyos[i].nombre
-		var tam := 18
-		var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-		var pos_texto := p + Vector2(-ancho / 2.0, r + 20.0)
-		draw_string_outline(fuente, pos_texto, nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 4, Color(0, 0, 0, 0.7))
-		draw_string(fuente, pos_texto, nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Color.WHITE)
-	# Pelota
-	var pp := _a_pantalla(pelota)
-	draw_circle(pp + Vector2(2, 3), maxf(6.0, 0.55 * s), Color(0, 0, 0, 0.3))
-	draw_circle(pp, maxf(6.0, 0.55 * s), Color.WHITE)
-	draw_arc(pp, maxf(6.0, 0.55 * s), 0, TAU, 20, Color(0.1, 0.1, 0.1), 2.0)
+		_jugador(p, r, _color_tuyo, _borde_tuyo, _dorsal(tuyos[i]))
+		_nombre(p, r, tuyos[i].nombre, i == con_pelota)
+	_pelota(_a_pantalla(pelota), s)
 	_dibujar_tiempo(s, tiempo / JA.DURACION)
 	_dibujar_mensaje(fuente, DORADO if _resultado.get("gol", false) else Color.WHITE)
 
 
 ## Barra del tiempo que le queda a la jugada (fraccion de 0 a 1).
 func _dibujar_tiempo(s: float, fraccion: float) -> void:
-	var barra := Rect2(_a_pantalla(Vector2(2, _fondo_visible() - 2.5)), Vector2((ANCHO - 4.0) * s, 8))
-	draw_rect(barra, Color(0, 0, 0, 0.35))
-	draw_rect(Rect2(barra.position, Vector2(barra.size.x * clampf(fraccion, 0, 1), 8)), DORADO)
+	var barra := Rect2(_a_pantalla(Vector2(2, _fondo_visible() - 2.8)), Vector2((ANCHO - 4.0) * s, 10))
+	draw_style_box(Estilo.caja(Color(0, 0, 0, 0.4), 5), barra.grow(2))
+	var f := clampf(fraccion, 0, 1)
+	if f > 0.02:
+		var color := Estilo.VERDE if f > 0.5 else (Estilo.AMARILLO if f > 0.25 else Estilo.ROJO)
+		draw_style_box(Estilo.caja(color, 5), Rect2(barra.position, Vector2(barra.size.x * f, 10)))
 
 
 func _dibujar_mensaje(fuente: Font, color: Color) -> void:
 	if _mensaje == "":
 		return
 	var tam := 40 if estado == "fin" else 30
-	var ancho := fuente.get_string_size(_mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var negrita := _negrita()
+	var ancho := negrita.get_string_size(_mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var pos_m := Vector2((size.x - ancho) / 2.0, size.y * 0.42)
-	draw_string_outline(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 8, Color(0, 0, 0, 0.8))
-	draw_string(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)
+	# Cartel: franja oscura con un borde del color del mensaje.
+	var cartel := Rect2(pos_m + Vector2(-26, -tam * 1.05), Vector2(ancho + 52, tam * 1.5))
+	var caja := Estilo.caja(Color(Estilo.OSCURO, 0.88), 14)
+	caja.border_width_left = 6
+	caja.border_color = color
+	draw_style_box(caja, cartel)
+	draw_string(negrita, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)
 
 
 func _linea_rect(rect: Rect2, grosor: float) -> void:
@@ -907,10 +912,64 @@ func _linea_rect(rect: Rect2, grosor: float) -> void:
 	draw_rect(Rect2(a, b - a), LINEAS, false, grosor)
 
 
-func _jugador(p: Vector2, r: float, relleno: Color, borde: Color) -> void:
-	draw_circle(p + Vector2(3, 4), r, Color(0, 0, 0, 0.3))
+## Ficha de un jugador: camiseta redonda con el color del club, una franja
+## del segundo color abajo y el número de camiseta (0 = sin número).
+func _jugador(p: Vector2, r: float, relleno: Color, borde: Color, numero := 0) -> void:
+	draw_circle(p + Vector2(2, 5), r + 2.0, Color(0, 0, 0, 0.35))
+	draw_circle(p, r + 2.5, Color.WHITE)
 	draw_circle(p, r, relleno)
-	draw_arc(p, r, 0, TAU, 32, borde, 3.0)
+	# Franja del segundo color (la parte de abajo de la ficha).
+	var puntos := PackedVector2Array()
+	for k in 13:
+		var a := lerpf(deg_to_rad(25), deg_to_rad(155), k / 12.0)
+		puntos.append(p + Vector2(cos(a), sin(a)) * r)
+	draw_colored_polygon(puntos, borde)
+	# Brillo arriba a la izquierda.
+	draw_circle(p + Vector2(-r * 0.35, -r * 0.4), r * 0.28, Color(1, 1, 1, 0.18))
+	if numero <= 0:
+		return
+	var fuente := _negrita()
+	var tam := int(clampf(r * 1.05, 13, 30))
+	var txt := str(numero)
+	var ancho := fuente.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var base := p + Vector2(-ancho / 2.0, tam * 0.36)
+	var claro := relleno.get_luminance() > 0.6
+	draw_string_outline(fuente, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 4,
+		Color(1, 1, 1, 0.8) if claro else Color(0, 0, 0, 0.75))
+	draw_string(fuente, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Estilo.OSCURO if claro else Color.WHITE)
+
+
+## Nombre debajo de la ficha, en una pastilla oscura (dorada si lleva la pelota).
+func _nombre(p: Vector2, r: float, nombre: String, destacar := false) -> void:
+	var fuente := _negrita()
+	var tam := 16
+	var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var caja := Rect2(p + Vector2(-ancho / 2.0 - 8, r + 5), Vector2(ancho + 16, tam + 8))
+	draw_style_box(Estilo.caja(DORADO if destacar else Color(Estilo.OSCURO, 0.78), 8), caja)
+	draw_string(fuente, caja.position + Vector2(8, tam + 1), nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam,
+		Estilo.OSCURO if destacar else Color.WHITE)
+
+
+## Pelota blanca con manchas negras.
+func _pelota(pp: Vector2, s: float) -> void:
+	var rb := maxf(7.0, 0.6 * s)
+	draw_circle(pp + Vector2(2, 4), rb, Color(0, 0, 0, 0.35))
+	draw_circle(pp, rb, Color.WHITE)
+	draw_circle(pp, rb * 0.36, Color(0.12, 0.12, 0.14))
+	for k in 5:
+		var a := -PI / 2.0 + k * TAU / 5.0
+		draw_circle(pp + Vector2(cos(a), sin(a)) * rb * 0.82, rb * 0.2, Color(0.12, 0.12, 0.14))
+	draw_arc(pp, rb, 0, TAU, 24, Color(0.1, 0.1, 0.1), 1.5)
+
+
+func _dorsal(x: Dictionary) -> int:
+	if not x.has("e"):
+		return 0
+	return int(x.e.j.get("dorsal", 0))
+
+
+func _negrita() -> Font:
+	return get_theme_font("font", &"TextoTitulo")
 
 
 func _flecha(desde: Vector2, hasta: Vector2, color: Color, grosor: float) -> void:
