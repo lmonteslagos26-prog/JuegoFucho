@@ -17,6 +17,7 @@ signal terminada(resultado: Dictionary)
 const JA = preload("res://datos/jugadas.gd")
 const Estilo = preload("res://scripts/estilo.gd")
 const T = preload("res://datos/tacticas.gd")
+const Mono = preload("res://scripts/mono.gd")
 
 const ANCHO := 68.0  # ancho de la cancha (m)
 const FONDO := 54.0  # hasta dónde llega la jugada desde la línea de gol (m)
@@ -353,6 +354,7 @@ func _pasar(i: int) -> void:
 	_vuelo_dur = maxf(0.2, d / velocidad)
 	var controla: bool = llega.distance_to(hacia) <= alcance
 	var nombre_pasador: String = str(pasador.e.j.id)
+	Mono.accion(pasador, "patada", hacia - desde)
 	_al_llegar = func():
 		_accion(nombre_pasador, "pase" if controla else "pase_malo")
 		if controla:
@@ -388,6 +390,7 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 	var x_final := x_apunta + randfn(0.0, error)
 	var velocidad := JA.TIRO_LENTO + JA.TIRO_EXTRA * potencia
 	var destino := Vector2(x_final, -0.4)
+	Mono.accion(tirador, "patada", direccion)
 	var texto := ""
 	var gol := false
 	# 1) ¿Lo tapa un defensor en el camino?
@@ -435,6 +438,9 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 			destino = Vector2(x_final, -1.6)
 	if tapa >= 0 or texto.begins_with("¡Por") or texto.begins_with("¡Afuera") or texto.begins_with("Tiro"):
 		_portero_vuela = portero.get("pos", Vector2(34, 1.2))
+	if not portero.is_empty():
+		var dx_vuelo: float = _portero_vuela.x - portero.pos.x
+		portero["se_tira"] = signf(dx_vuelo) if absf(dx_vuelo) > 0.8 else 0.0
 	estado = "tiro"
 	_vuelo_desde = pelota
 	_vuelo_hasta = destino
@@ -773,6 +779,7 @@ func _duelos() -> void:
 		if r.pos.y > dueno.pos.y + 0.5:
 			p *= JA.ROBO_DESDE_ATRAS  # viene de atrás: ya lo pasaste
 		if randf() < p:
+			Mono.accion(r, "barrida", dueno.pos - r.pos)
 			_accion(str(dueno.e.j.id), "robo")
 			_terminar(false, "%s te quitó la pelota" % _apellido(str(r.e.j.nombre)))
 		else:
@@ -883,19 +890,20 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		if k == _presiona and rv.aturdido <= 0.0 and (estado == "listo" or estado == "regate") \
 				and rv.pos.distance_to(tuyos[con_pelota].pos) < 6.0:
 			draw_arc(prv, r + 5.0, 0, TAU, 28, Color(1.0, 0.3, 0.25, 0.85), 3.0)
-		_jugador(prv, r, _color_rival.darkened(0.3) if rv.aturdido > 0.0 else _color_rival, _borde_rival, _dorsal(rv))
+		_mono(rv, r, _color_rival, _borde_rival, false, "tirado" if rv.aturdido > 0.0 else "")
 	if not portero.is_empty():
-		var en_piso: bool = portero.aturdido > 0.0
-		_jugador(_a_pantalla(portero.pos), r, Color(0.95, 0.85, 0.2).darkened(0.35 if en_piso else 0.0), Color(0.1, 0.1, 0.1), _dorsal(portero))
+		_mono(portero, r, Color(0.95, 0.85, 0.2), Color(0.1, 0.1, 0.1), false, _pose_portero(portero),
+			float(portero.get("se_tira", 1.0)))
 	# Tuyos
 	for i in tuyos.size():
 		var p := _a_pantalla(tuyos[i].pos)
 		if i == con_pelota and estado != "pase" and estado != "tiro":
 			var pulso := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)
 			draw_arc(p, r + 6.0 + pulso * 3.0, 0, TAU, 32, DORADO, 3.0)
-		_jugador(p, r, _color_tuyo, _borde_tuyo, _dorsal(tuyos[i]))
+		var festeja: bool = estado == "fin" and i == con_pelota and _resultado.get("gol", false)
+		_mono(tuyos[i], r, _color_tuyo, _borde_tuyo, true, "festejo" if festeja else "")
 		_nombre(p, r, tuyos[i].nombre, i == con_pelota)
-	_pelota(_a_pantalla(pelota), s)
+	_pelota(_pelota_en_pantalla(r), s)
 	_dibujar_tiempo(s, tiempo / JA.DURACION)
 	_dibujar_mensaje(fuente, DORADO if _resultado.get("gol", false) else Color.WHITE)
 
@@ -932,31 +940,28 @@ func _linea_rect(rect: Rect2, grosor: float) -> void:
 	draw_rect(Rect2(a, b - a), LINEAS, false, grosor)
 
 
-## Ficha de un jugador: camiseta redonda con el color del club, una franja
-## del segundo color abajo y el número de camiseta (0 = sin número).
-func _jugador(p: Vector2, r: float, relleno: Color, borde: Color, numero := 0) -> void:
-	draw_circle(p + Vector2(2, 5), r + 2.0, Color(0, 0, 0, 0.35))
-	draw_circle(p, r + 2.5, Color.WHITE)
-	draw_circle(p, r, relleno)
-	# Franja del segundo color (la parte de abajo de la ficha).
-	var puntos := PackedVector2Array()
-	for k in 13:
-		var a := lerpf(deg_to_rad(25), deg_to_rad(155), k / 12.0)
-		puntos.append(p + Vector2(cos(a), sin(a)) * r)
-	draw_colored_polygon(puntos, borde)
-	# Brillo arriba a la izquierda.
-	draw_circle(p + Vector2(-r * 0.35, -r * 0.4), r * 0.28, Color(1, 1, 1, 0.18))
-	if numero <= 0:
-		return
-	var fuente := _negrita()
-	var tam := int(clampf(r * 1.05, 13, 30))
-	var txt := str(numero)
-	var ancho := fuente.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-	var base := p + Vector2(-ancho / 2.0, tam * 0.36)
-	var claro := relleno.get_luminance() > 0.6
-	draw_string_outline(fuente, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 4,
-		Color(1, 1, 1, 0.8) if claro else Color(0, 0, 0, 0.75))
-	draw_string(fuente, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, Estilo.OSCURO if claro else Color.WHITE)
+## Un jugador: un monito animado (scripts/mono.gd) con la camiseta y el
+## short del club y su número. mira_arriba = hacia dónde mira quieto.
+func _mono(ent: Dictionary, r: float, camiseta: Color, short: Color, mira_arriba: bool,
+		pose := "", lado := 1.0) -> void:
+	Mono.dibujar(self, ent, _a_pantalla(ent.pos), r, {"camiseta": camiseta, "short": short,
+		"numero": _dorsal(ent), "mira_arriba": mira_arriba, "pose": pose, "lado": lado,
+		"portero": ent.get("por", false), "fuente": _negrita()})
+
+
+## Pose del portero: en el piso si lo gambetearon, estirado si se tiró a un tiro.
+func _pose_portero(k: Dictionary) -> String:
+	if float(k.get("aturdido", 0.0)) > 0.0:
+		return "tirado"
+	if (estado == "tiro" or estado == "fin") and float(k.get("se_tira", 0.0)) != 0.0:
+		return "estirada"
+	return ""
+
+
+## La pelota en pantalla: los monos están de pie, así que la pelota baja un
+## poco para quedar a sus pies (menos cerca del arco, para que el gol se vea adentro).
+func _pelota_en_pantalla(r: float) -> Vector2:
+	return _a_pantalla(pelota) + Vector2(0, Mono.PIES * r * clampf(pelota.y / 3.0, 0.0, 1.0))
 
 
 ## Nombre debajo de la ficha, en una pastilla oscura (dorada si lleva la pelota).
@@ -964,7 +969,7 @@ func _nombre(p: Vector2, r: float, nombre: String, destacar := false) -> void:
 	var fuente := _negrita()
 	var tam := 16
 	var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-	var caja := Rect2(p + Vector2(-ancho / 2.0 - 8, r + 5), Vector2(ancho + 16, tam + 8))
+	var caja := Rect2(p + Vector2(-ancho / 2.0 - 8, r + 9), Vector2(ancho + 16, tam + 8))
 	draw_style_box(Estilo.caja(DORADO if destacar else Color(Estilo.OSCURO, 0.78), 8), caja)
 	draw_string(fuente, caja.position + Vector2(8, tam + 1), nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam,
 		Estilo.OSCURO if destacar else Color.WHITE)

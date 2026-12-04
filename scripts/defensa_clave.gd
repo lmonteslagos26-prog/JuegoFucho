@@ -76,7 +76,7 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 		var e: Dictionary = eq_tuyo.a[i]
 		var lugar: Array = _lugar_de(form_t, e.rol, i)
 		if e.rol == "POR":
-			mi_portero = {"pos": Vector2(34, 1.2), "mira": Vector2(34, 1.2), "e": e, "aturdido": 0.0}
+			mi_portero = {"pos": Vector2(34, 1.2), "mira": Vector2(34, 1.2), "e": e, "aturdido": 0.0, "por": true}
 			continue
 		if float(lugar[2]) >= 0.45:
 			mios.append({"e": e, "x": float(lugar[1]), "y": float(lugar[2])})
@@ -183,6 +183,7 @@ func tocar() -> void:
 	var df: Dictionary = defensores[activo]
 	var c: Dictionary = atacantes[lleva]
 	var a_tiempo := _anillo_t >= JA.DEF_CICLO - ventana
+	Mono.accion(df, "barrida", c.pos - df.pos)
 	if a_tiempo and randf() < _prob_entrada(df, c):
 		_accion_def(str(df.e.j.id), "entrada")
 		_terminar(false, "¡Entrada limpia de %s!" % df.nombre)
@@ -408,6 +409,7 @@ func _rival_pasa(k: int) -> void:
 	var error := JA.ERROR_PASE_BASE + dist * JA.ERROR_PASE_POR_METRO * (1.5 - q)
 	var llega := _dentro(receptor.pos + Vector2(randfn(0.0, error), randfn(0.0, error)))
 	_pasador_e = pasador.e
+	Mono.accion(pasador, "patada", receptor.pos - pasador.pos)
 	_intentaron = {}
 	_vuelo_desde = pelota
 	_vuelo_hasta = llega
@@ -564,6 +566,7 @@ func _robos_companeros() -> void:
 		df.intento = 1.5
 		var p := _prob_entrada(df, c) * JA.DEF_ROBO_COMPANERO
 		if randf() < p:
+			Mono.accion(df, "barrida", c.pos - df.pos)
 			_accion_def(str(df.e.j.id), "entrada")
 			_terminar(false, "¡%s le quitó la pelota!" % df.nombre)
 			return
@@ -637,6 +640,7 @@ func _mover_mi_portero(d: float) -> void:
 ## tipo: "tiro", "penal" o "libre".
 func _rival_tira(k: int, desde: Vector2, tipo: String) -> void:
 	var tirador: Dictionary = atacantes[k]
+	Mono.accion(tirador, "patada", Vector2(34, 0) - desde)
 	var q := _calidad(_atributo(tirador.e, 1, false))
 	var dist := desde.distance_to(Vector2(34, 0))
 	if tipo == "penal" and not mi_portero.is_empty():
@@ -703,6 +707,8 @@ func _decidir_atajada(desde: Vector2, velocidad: float) -> void:
 		cruce = Vector2(x if ataja else 34.0 - (x - 34.0) * 0.8, 0.8)
 	_tiro["ataja"] = ataja and not _tiro.afuera and int(_tiro.tapa) == -1
 	_portero_vuela = cruce if ataja else kp.move_toward(cruce, alcance)
+	var dx_vuelo: float = _portero_vuela.x - kp.x
+	mi_portero["se_tira"] = signf(dx_vuelo) if absf(dx_vuelo) > 0.8 else 0.0
 
 
 func _resolver_tiro() -> void:
@@ -742,10 +748,12 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		var pa := _a_pantalla(a.pos)
 		if k == lleva and (estado == "listo" or estado == "parado"):
 			draw_arc(pa, r + 5.0, 0, TAU, 28, Color(ROJO, 0.9), 3.0)
-		_jugador(pa, r, _color_rival.darkened(0.3) if a.aturdido > 0.0 else _color_rival, _borde_rival, _dorsal(a))
+		var festeja: bool = estado == "fin" and _resultado.get("gol", false) and k == int(_tiro.get("tirador", -1))
+		_mono(a, r, _color_rival, _borde_rival, true, "festejo" if festeja else ("tirado" if a.aturdido > 0.0 else ""))
 	# Tu portero.
 	if not mi_portero.is_empty():
-		_jugador(_a_pantalla(mi_portero.pos), r, Color(0.3, 0.85, 0.55), Color(0.05, 0.2, 0.1), _dorsal(mi_portero))
+		_mono(mi_portero, r, Color(0.3, 0.85, 0.55), Color(0.05, 0.2, 0.1), false, _pose_portero(mi_portero),
+			float(mi_portero.get("se_tira", 1.0)))
 	# Anillo de la entrada: se cierra sobre el atacante; verde = ¡ahora!
 	if estado == "listo" and _anillo_t >= 0.0 and lleva >= 0 and not _tocado:
 		var pa := _a_pantalla(_lleva_pos())
@@ -763,9 +771,10 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		if k == activo:
 			var pulso := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)
 			draw_arc(p, r + 6.0 + pulso * 3.0, 0, TAU, 32, DORADO, 3.0)
-		_jugador(p, r, _color_tuyo.darkened(0.35) if df.aturdido > 0.0 else _color_tuyo, _borde_tuyo, _dorsal(df))
+		var gana: bool = estado == "fin" and not _resultado.get("gol", false) and k == activo and df.aturdido <= 0.0
+		_mono(df, r, _color_tuyo, _borde_tuyo, false, "festejo" if gana else ("tirado" if df.aturdido > 0.0 else ""))
 		_nombre(p, r, df.nombre, k == activo)
-	_pelota(_a_pantalla(pelota), s)
+	_pelota(_pelota_en_pantalla(r), s)
 	_dibujar_tiempo(s, tiempo / JA.DEF_DURACION)
 	var color := Color.WHITE
 	if estado == "fin":
