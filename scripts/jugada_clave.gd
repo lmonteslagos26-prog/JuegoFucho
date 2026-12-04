@@ -18,7 +18,8 @@ const JA = preload("res://datos/jugadas.gd")
 const T = preload("res://datos/tacticas.gd")
 
 const ANCHO := 68.0  # ancho de la cancha (m)
-const FONDO := 54.0  # cuánto se ve hacia atrás desde la línea de gol (m)
+const FONDO := 54.0  # hasta dónde llega la jugada desde la línea de gol (m)
+const LARGO := 105.0  # largo de la cancha
 const PALO_IZQ := 30.34
 const PALO_DER := 37.66
 const RADIO_JUGADOR := 1.4
@@ -233,19 +234,25 @@ func _velocidad(e: Dictionary, mio: bool) -> float:
 
 # ================================================================ PANTALLA
 
+## Metros de cancha que se ven: en pantallas altas (teléfono) se ve más
+## cancha hacia atrás (hasta la cancha entera), así llena la pantalla.
+func _fondo_visible() -> float:
+	return clampf(size.y * (ANCHO + 4.0) / maxf(1.0, size.x) - 4.0, FONDO, LARGO)
+
+
 func _escala() -> float:
-	return minf(size.x / (ANCHO + 4.0), size.y / (FONDO + 4.0))
+	return minf(size.x / (ANCHO + 4.0), size.y / (_fondo_visible() + 4.0))
 
 
 func _a_pantalla(p: Vector2) -> Vector2:
 	var s := _escala()
-	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - FONDO * s) / 2.0 + s)
+	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - _fondo_visible() * s) / 2.0 + s)
 	return origen + p * s
 
 
 func _a_cancha(p: Vector2) -> Vector2:
 	var s := _escala()
-	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - FONDO * s) / 2.0 + s)
+	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - _fondo_visible() * s) / 2.0 + s)
 	return (p - origen) / s
 
 
@@ -771,30 +778,52 @@ func _duelos() -> void:
 # ================================================================ DIBUJO
 
 func _draw() -> void:
+	if not _dibujar_cancha():
+		return
+	var s := _escala()
+	var fuente := get_theme_default_font()
+	var r := maxf(12.0, RADIO_JUGADOR * s)
+	_dibujar_jugada(s, fuente, r)
+
+
+## Césped, líneas y el arco. Devuelve false si no hay jugada (cancha a oscuras).
+func _dibujar_cancha() -> bool:
 	var s := _escala()
 	var esquina := _a_pantalla(Vector2(-1.5, -3.0))
-	var abajo := _a_pantalla(Vector2(ANCHO + 1.5, FONDO))
+	var fondo := _fondo_visible()
+	var abajo := _a_pantalla(Vector2(ANCHO + 1.5, fondo + (3.0 if fondo >= LARGO else 0.0)))
 	draw_rect(Rect2(esquina, abajo - esquina), CESPED)
 	var franja := 6.0
 	var y := 0.0
 	var n := 0
-	while y < FONDO:
+	while y < fondo:
 		if n % 2 == 0:
 			var a := _a_pantalla(Vector2(-1.5, y))
-			var b := _a_pantalla(Vector2(ANCHO + 1.5, minf(FONDO, y + franja)))
+			var b := _a_pantalla(Vector2(ANCHO + 1.5, minf(fondo, y + franja)))
 			draw_rect(Rect2(a, b - a), CESPED_CLARO)
 		y += franja
 		n += 1
 	var g := maxf(2.0, s * 0.18)
 	draw_line(_a_pantalla(Vector2(0, 0)), _a_pantalla(Vector2(ANCHO, 0)), LINEAS, g)
-	draw_line(_a_pantalla(Vector2(0, 0)), _a_pantalla(Vector2(0, FONDO)), LINEAS, g)
-	draw_line(_a_pantalla(Vector2(ANCHO, 0)), _a_pantalla(Vector2(ANCHO, FONDO)), LINEAS, g)
+	draw_line(_a_pantalla(Vector2(0, 0)), _a_pantalla(Vector2(0, fondo)), LINEAS, g)
+	draw_line(_a_pantalla(Vector2(ANCHO, 0)), _a_pantalla(Vector2(ANCHO, fondo)), LINEAS, g)
 	_linea_rect(Rect2(13.84, 0, 40.32, 16.5), g)
 	_linea_rect(Rect2(24.84, 0, 18.32, 5.5), g)
 	draw_circle(_a_pantalla(Vector2(34, 11)), maxf(3.0, s * 0.3), LINEAS)
 	draw_arc(_a_pantalla(Vector2(34, 11)), 9.15 * s, deg_to_rad(37), deg_to_rad(143), 24, LINEAS, g)
 	draw_line(_a_pantalla(Vector2(0, 52.5)), _a_pantalla(Vector2(ANCHO, 52.5)), LINEAS, g)
 	draw_arc(_a_pantalla(Vector2(34, 52.5)), 9.15 * s, PI, TAU, 32, LINEAS, g)
+	if fondo > 62.0:
+		draw_arc(_a_pantalla(Vector2(34, 52.5)), 9.15 * s, 0, PI, 32, LINEAS, g)
+	if fondo >= LARGO:
+		# Cancha entera (pantallas altas): la otra mitad con su área y su arco.
+		draw_line(_a_pantalla(Vector2(0, LARGO)), _a_pantalla(Vector2(ANCHO, LARGO)), LINEAS, g)
+		_linea_rect(Rect2(13.84, LARGO - 16.5, 40.32, 16.5), g)
+		_linea_rect(Rect2(24.84, LARGO - 5.5, 18.32, 5.5), g)
+		draw_arc(_a_pantalla(Vector2(34, LARGO - 11)), 9.15 * s, deg_to_rad(217), deg_to_rad(323), 24, LINEAS, g)
+		var otro_a := _a_pantalla(Vector2(PALO_IZQ, LARGO))
+		var otro_b := _a_pantalla(Vector2(PALO_DER, LARGO + 2.2))
+		draw_rect(Rect2(otro_a, otro_b - otro_a), Color.WHITE, false, g * 1.3)
 	# Arco con red
 	var arco_a := _a_pantalla(Vector2(PALO_IZQ, -2.2))
 	var arco_b := _a_pantalla(Vector2(PALO_DER, 0))
@@ -805,9 +834,11 @@ func _draw() -> void:
 	draw_rect(Rect2(arco_a, arco_b - arco_a), Color.WHITE, false, g * 1.3)
 	if estado == "espera":
 		draw_rect(Rect2(esquina, abajo - esquina), Color(0, 0, 0, 0.35))
-		return
-	var fuente := get_theme_default_font()
-	var r := maxf(12.0, RADIO_JUGADOR * s)
+		return false
+	return true
+
+
+func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 	# Honda del regate
 	if _arrastrando and _tocando and con_pelota >= 0:
 		var c := _a_pantalla(tuyos[con_pelota].pos)
@@ -849,18 +880,25 @@ func _draw() -> void:
 	draw_circle(pp + Vector2(2, 3), maxf(6.0, 0.55 * s), Color(0, 0, 0, 0.3))
 	draw_circle(pp, maxf(6.0, 0.55 * s), Color.WHITE)
 	draw_arc(pp, maxf(6.0, 0.55 * s), 0, TAU, 20, Color(0.1, 0.1, 0.1), 2.0)
-	# Tiempo de la jugada
-	var barra := Rect2(_a_pantalla(Vector2(2, FONDO - 2.5)), Vector2((ANCHO - 4.0) * s, 8))
+	_dibujar_tiempo(s, tiempo / JA.DURACION)
+	_dibujar_mensaje(fuente, DORADO if _resultado.get("gol", false) else Color.WHITE)
+
+
+## Barra del tiempo que le queda a la jugada (fraccion de 0 a 1).
+func _dibujar_tiempo(s: float, fraccion: float) -> void:
+	var barra := Rect2(_a_pantalla(Vector2(2, _fondo_visible() - 2.5)), Vector2((ANCHO - 4.0) * s, 8))
 	draw_rect(barra, Color(0, 0, 0, 0.35))
-	draw_rect(Rect2(barra.position, Vector2(barra.size.x * clampf(tiempo / JA.DURACION, 0, 1), 8)), DORADO)
-	# Mensaje
-	if _mensaje != "":
-		var tam := 40 if estado == "fin" else 30
-		var ancho := fuente.get_string_size(_mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-		var pos_m := Vector2((size.x - ancho) / 2.0, size.y * 0.42)
-		draw_string_outline(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 8, Color(0, 0, 0, 0.8))
-		var color := DORADO if _resultado.get("gol", false) else Color.WHITE
-		draw_string(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)
+	draw_rect(Rect2(barra.position, Vector2(barra.size.x * clampf(fraccion, 0, 1), 8)), DORADO)
+
+
+func _dibujar_mensaje(fuente: Font, color: Color) -> void:
+	if _mensaje == "":
+		return
+	var tam := 40 if estado == "fin" else 30
+	var ancho := fuente.get_string_size(_mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
+	var pos_m := Vector2((size.x - ancho) / 2.0, size.y * 0.42)
+	draw_string_outline(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, 8, Color(0, 0, 0, 0.8))
+	draw_string(fuente, pos_m, _mensaje, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, color)
 
 
 func _linea_rect(rect: Rect2, grosor: float) -> void:

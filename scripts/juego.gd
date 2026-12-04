@@ -18,6 +18,7 @@ const Temporada = preload("res://scripts/temporada.gd")
 const Cal = preload("res://datos/calendario.gd")
 const PalmaresHistorico = preload("res://datos/palmares_historico.gd")
 const Carrera = preload("res://scripts/carrera.gd")
+const Retos = preload("res://scripts/retos.gd")
 
 ## Liga donde empieza quien crea su propio club (la más baja).
 const LIGA_INICIAL := "division5"
@@ -60,6 +61,8 @@ var instalaciones = Instalaciones.new(self)
 var temp = Temporada.new(self)
 ## Tu carrera de mánager: directiva, despidos, ofertas, titulares (scripts/carrera.gd).
 var carrera = Carrera.new(self)
+## Retos de la temporada (scripts/retos.gd).
+var retos = Retos.new(self)
 ## Clubes de cada liga (cambian con los ascensos y descensos): id -> [nombres]
 var miembros: Dictionary = {}
 ## Nivel de los clubes que bajaron a la League Two (de fondo): club -> media
@@ -116,6 +119,7 @@ func _empezar_temporada(pretemporada: bool) -> void:
 	temp.empezar()
 	_enlazar_liga()
 	carrera.empezar_temporada()
+	retos.empezar_temporada()
 	_preparar_proximo_partido()
 	guardar_partida()
 
@@ -607,9 +611,11 @@ func jugar_partido_rapido() -> Dictionary:
 		resultado.merge(tuyo, true)
 		resultado.descanso = false
 	puntos = int(tabla.get(nombre_club, {}).get("pts", 0))
+	var avisos_retos := []
 	if not tuyo.is_empty():
 		carrera.despues_del_partido(resultado)
-	resultado.avisos = temp.avisos.duplicate() + tacticas.avisos.duplicate() + _avisos_mercado
+		avisos_retos = retos.despues_del_partido(resultado)
+	resultado.avisos = temp.avisos.duplicate() + tacticas.avisos.duplicate() + _avisos_mercado + avisos_retos
 	_avisos_mercado = []
 	partido_jugado = {}
 	if temporada_terminada():
@@ -1653,6 +1659,8 @@ func cambiar_de_club(nuevo: String) -> void:
 	_limpiar_caches()
 	carrera.llegar_a(nuevo)
 	_enlazar_liga()
+	if not temporada_terminada():
+		retos.empezar_temporada()
 	_preparar_proximo_partido()
 	guardar_partida()
 
@@ -1738,6 +1746,7 @@ func _cerrar_temporada() -> void:
 	if pos == 1:
 		carrera._noticia("¡%s, CAMPEÓN DE LA %s!" % [nombre_club.to_upper(), str(liga_actual().nombre).to_upper()], "oro")
 	resumen_final["directiva"] = carrera.evaluar_temporada(pos, obj, sube, baja)
+	resumen_final["retos"] = retos.resumen()
 	temp.cerrar_copas()
 	var cierre: Dictionary = mercado.fin_de_temporada(temp.tablas_finales())
 	resumen_final["presupuesto"] = cierre.presupuesto
@@ -1900,6 +1909,7 @@ func guardar_partida() -> void:
 		"tactica": tacticas.guardar(),
 		"instalaciones": instalaciones.guardar(),
 		"carrera": carrera.guardar(),
+		"retos": retos.guardar(),
 	}
 	var archivo := FileAccess.open(RUTA_PARTIDA, FileAccess.WRITE)
 	if archivo:
@@ -1977,6 +1987,8 @@ func cargar_partida() -> bool:
 		_migrar_temporada(datos)
 	carrera = Carrera.new(self)
 	carrera.cargar(datos.get("carrera", {}))
+	retos = Retos.new(self)
+	retos.cargar(datos.get("retos", {}))
 	_preparar_proximo_partido()
 	return true
 

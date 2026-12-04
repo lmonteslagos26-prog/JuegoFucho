@@ -3,8 +3,9 @@ extends Control
 ## cancha se abre para que juegues la jugada (scripts/jugada_clave.gd).
 ## Cuántas ocasiones tienes sale de los goles esperados del partido (tu
 ## plantilla, energía, formación, esfuerzo y estilo contra los del rival).
-## Los goles del rival por ahora se simulan; en tus jugadas la defensa
-## rival tiene IA (ver jugada_clave.gd).
+## Las ocasiones del rival también se juegan: defiendes tú, eligiendo el
+## momento de la entrada (scripts/defensa_clave.gd). En tus jugadas la
+## defensa rival tiene IA (ver jugada_clave.gd).
 ## Al final avisa con "terminado": {} si simulaste todo sin jugar, o el
 ## partido jugado para Juego.partido_jugado.
 
@@ -12,6 +13,7 @@ signal terminado(datos: Dictionary)
 
 const JA = preload("res://datos/jugadas.gd")
 const JugadaClave = preload("res://scripts/jugada_clave.gd")
+const DefensaClave = preload("res://scripts/defensa_clave.gd")
 const K = preload("res://datos/carrera.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
 
@@ -20,7 +22,7 @@ var minuto := 0.0
 var goles_tuyos := 0
 var goles_rival := 0
 var jugadas: Array = []  # tus goles: {goleador, asistente}
-var eventos: Array = []  # {min, tipo: "ocasion"/"gol_rival"}
+var eventos: Array = []  # {min, tipo: "ocasion"/"ataque"}
 var jugaste := false
 ## Lo que hizo cada uno de tus jugadores en las jugadas (id -> puntos de nota).
 var acciones := {}
@@ -29,18 +31,23 @@ var _cerrado := false
 var _estado := "corriendo"  # "corriendo", "jugada", "descanso", "final"
 ## Probabilidad de que una ocasión simulada sea gol (cambia en el descanso).
 var _prob_gol := 0.3
+## Probabilidad de que un ataque rival simulado sea gol.
+var _prob_gol_rival := 0.3
 var _descanso_hecho := false
 var _charla := ""
 var _cambio := "igual"
 var _pausa := 0.0
+## Una pista corta la primera vez que juegas cada tipo de jugada (por sesión).
+static var _pista_vista := false
+static var _pista_def_vista := false
 var _colores_tuyo: Array = []
 var _colores_rival: Array = []
 
 var _marcador: Label
 var _info: Label
 var _relato: Label
-var _ayuda: Label
 var _cancha: Control
+var _defensa: Control
 var _boton_simular: Button
 var _boton_seguir: Button
 
@@ -54,11 +61,21 @@ func iniciar(d: Dictionary) -> void:
 	_prob_gol = clampf(float(d.xg_tuyo) / float(n), 0.05, 0.9)
 	for i in n:
 		eventos.append({"min": randi_range(3, 88), "tipo": "ocasion"})
-	for i in Juego._poisson(float(d.xg_rival)):
-		eventos.append({"min": randi_range(2, 90), "tipo": "gol_rival"})
+	_agregar_ataques(float(d.xg_rival), 2, 90)
 	eventos.sort_custom(func(a, b): return a.min < b.min)
 	_armar()
 	_actualizar()
+
+
+## Los ataques del rival entre los minutos "desde" y "hasta": cuántos sale de
+## sus goles esperados (cada uno lo defiendes en la cancha).
+func _agregar_ataques(xg: float, desde: int, hasta: int) -> void:
+	var n := clampi(roundi(xg * JA.ATAQUES_POR_GOL + randfn(0.0, 0.5)), 0, JA.ATAQUES_MAX)
+	if n == 0 and randf() < xg:
+		n = 1
+	for i in n:
+		eventos.append({"min": randi_range(desde, hasta), "tipo": "ataque"})
+	_prob_gol_rival = clampf(xg / maxf(1.0, n), 0.05, 0.9)
 
 
 func _colores(club: String) -> Array:
@@ -85,24 +102,19 @@ func _armar() -> void:
 	col.add_child(_info)
 	_marcador = _etiqueta(38, Color.WHITE)
 	col.add_child(_marcador)
-	col.add_child(_espacio())
+	# La cancha ocupa todo el espacio libre (se dibuja a escala, sin estirarse).
 	_cancha = JugadaClave.new()
-	_cancha.custom_minimum_size = Vector2(0, 560)
-	# La cancha nunca más alta que ~55% de la pantalla: en una ventana ancha
-	# (computador) no empuja los botones fuera de la pantalla.
-	_cancha.resized.connect(func():
-		var alto := minf(_cancha.size.x * (_cancha.FONDO + 4.0) / (_cancha.ANCHO + 4.0), get_viewport_rect().size.y * 0.55)
-		if absf(_cancha.custom_minimum_size.y - alto) > 1.0:
-			_cancha.custom_minimum_size.y = alto)
+	_defensa = DefensaClave.new()
+	for c in [_cancha, _defensa]:
+		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		c.custom_minimum_size = Vector2(0, 300)
+		col.add_child(c)
 	_cancha.terminada.connect(_al_terminar_jugada)
-	col.add_child(_cancha)
-	_ayuda = _etiqueta(20, Color(0.8, 0.82, 0.86))
-	_ayuda.text = "Toca a un compañero: pase\nArrastra al que tiene la pelota: regate (sale al lado contrario)\nDesliza hacia el arco: tiro (suave si sale el portero: vaselina)"
-	col.add_child(_ayuda)
+	_defensa.terminada.connect(_al_terminar_defensa)
+	_defensa.visible = false
 	_relato = _etiqueta(22, Color(0.9, 0.9, 0.9))
-	_relato.custom_minimum_size = Vector2(0, 96)
+	_relato.custom_minimum_size = Vector2(0, 62)
 	col.add_child(_relato)
-	col.add_child(_espacio())
 	var botones := HBoxContainer.new()
 	botones.add_theme_constant_override("separation", 12)
 	col.add_child(botones)
@@ -169,14 +181,23 @@ func _process(delta: float) -> void:
 	while not eventos.is_empty() and eventos[0].min <= minuto:
 		var ev: Dictionary = eventos.pop_front()
 		minuto = float(ev.min)
-		if ev.tipo == "gol_rival":
-			goles_rival += 1
-			_contar("%d'  Gol de %s." % [ev.min, datos.rival])
-			_pausa = 0.8
-		else:
-			_contar("%d'  ¡Ocasión para tu equipo!" % ev.min)
+		if ev.tipo == "ataque":
+			_contar("%d'  ¡Ataca %s!" % [ev.min, datos.rival])
+			if not _pista_def_vista:
+				_pista_def_vista = true
+				_contar("Toca la pantalla cuando el anillo esté en verde: entrada")
 			_estado = "jugada"
 			jugaste = true
+			_mostrar_cancha(_defensa)
+			_defensa.empezar(datos.equipo_tuyo, datos.equipo_rival, _colores_tuyo, _colores_rival)
+		else:
+			_contar("%d'  ¡Ocasión para tu equipo!" % ev.min)
+			if not _pista_vista:
+				_pista_vista = true
+				_contar("Toca: pase · arrastra: regate · desliza al arco: tiro")
+			_estado = "jugada"
+			jugaste = true
+			_mostrar_cancha(_cancha)
 			_cancha.empezar(datos.equipo_tuyo, datos.equipo_rival, _colores_tuyo, _colores_rival)
 		_actualizar()
 		return
@@ -185,6 +206,23 @@ func _process(delta: float) -> void:
 		return
 	if minuto >= 90.0:
 		_final()
+	_actualizar()
+
+
+func _mostrar_cancha(c: Control) -> void:
+	_cancha.visible = c == _cancha
+	_defensa.visible = c == _defensa
+
+
+func _al_terminar_defensa(r: Dictionary) -> void:
+	_sumar_acciones(r.get("acciones", {}))
+	if r.gol:
+		goles_rival += 1
+	_contar("%d'  %s" % [int(minuto), r.texto])
+	_defensa.esperar()
+	_mostrar_cancha(_cancha)
+	_estado = "corriendo"
+	_pausa = 0.5
 	_actualizar()
 
 
@@ -207,7 +245,14 @@ func _simular_resto() -> void:
 		terminado.emit({})
 		return
 	var p := _prob_gol
-	if _estado == "jugada":
+	if _estado == "jugada" and _defensa.visible:
+		if _defensa.estado == "fin":
+			_sumar_acciones(_defensa._resultado.get("acciones", {}))
+			if _defensa._resultado.get("gol", false):
+				goles_rival += 1
+		elif randf() < _prob_gol_rival:
+			goles_rival += 1
+	elif _estado == "jugada":
 		# La jugada que estabas jugando: si ya terminó cuenta, si no se simula.
 		if _cancha.estado == "fin":
 			_sumar_acciones(_cancha._resultado.get("acciones", {}))
@@ -218,13 +263,16 @@ func _simular_resto() -> void:
 			goles_tuyos += 1
 			jugadas.append({"goleador": "", "asistente": ""})
 	for ev in eventos:
-		if ev.tipo == "gol_rival":
-			goles_rival += 1
+		if ev.tipo == "ataque":
+			if randf() < _prob_gol_rival:
+				goles_rival += 1
 		elif randf() < p:
 			goles_tuyos += 1
 			jugadas.append({"goleador": "", "asistente": ""})
 	eventos = []
 	_cancha.esperar()
+	_defensa.esperar()
+	_mostrar_cancha(_cancha)
 	_final()
 
 
@@ -289,6 +337,7 @@ func _descanso() -> void:
 	_contar("45'  Descanso.")
 	_actualizar()
 	_cancha.esperar()
+	_mostrar_cancha(_cancha)
 	_panel_descanso = ColorRect.new()
 	(_panel_descanso as ColorRect).color = Color(0.03, 0.05, 0.08, 0.94)
 	_panel_descanso.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -403,8 +452,7 @@ func _segundo_tiempo() -> void:
 	var n := clampi(roundi(xg * JA.OCASIONES_POR_GOL + randfn(0.0, 0.4)), 0, JA.OCASIONES_MAX - 1)
 	for k in n:
 		eventos.append({"min": randi_range(47, 88), "tipo": "ocasion"})
-	for k in Juego._poisson(float(datos.xg_rival) * 0.5 * f_rival):
-		eventos.append({"min": randi_range(46, 90), "tipo": "gol_rival"})
+	_agregar_ataques(float(datos.xg_rival) * 0.5 * f_rival, 46, 89)
 	eventos.sort_custom(func(a, b): return a.min < b.min)
 	_prob_gol = clampf(xg / maxf(1.0, n), 0.05, 0.9)
 	jugaste = true

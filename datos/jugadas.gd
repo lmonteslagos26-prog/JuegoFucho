@@ -120,3 +120,75 @@ const PORTERO_BASE := 0.5
 const PORTERO_CALIDAD := 1.0
 const PORTERO_REACCION := 1.2
 const PORTERO_REACCION_CALIDAD := 1.0
+
+
+# ============================================================ DEFENSA
+## Las ocasiones del rival también se juegan: tu arco es el de arriba, tus
+## defensores se mueven solos y tú solo eliges CUÁNDO meter la entrada.
+## Cuántos ataques del rival juegas por cada gol esperado del rival.
+const ATAQUES_POR_GOL := 2.5
+const ATAQUES_MAX := 7
+## Segundos de cada ataque rival (si se acaba el tiempo, defendiste).
+const DEF_DURACION := 10.0
+## Atacantes que trae el rival: 4 + su estilo (defensivo 4 ... ofensivo 6).
+const DEF_ATACANTES := 4
+## El rival no tira antes de esto.
+const DEF_TIRO_MINIMO := 1.6
+## Distancia a la que el atacante tira sí o sí, y hasta dónde se anima de lejos.
+const DEF_TIRO_SEGURO := 15.0
+const DEF_TIRO_LEJANO := 25.0
+const DEF_PROB_TIRO_LEJANO := 0.3
+## Con un defensor a menos de esto, el atacante puede buscar un pase.
+const DEF_PASA_SI_PRESION := 3.6
+const DEF_PROB_PASE := 0.4
+const DEF_PASE_AVISO := 0.35
+## Velocidades (× velocidad del jugador).
+const DEF_VEL_CONDUCE := 0.82
+const DEF_VEL_DESMARQUE := 0.7
+const DEF_VEL_PRESION := 0.8
+const DEF_VEL_COMPANEROS := 0.75
+## ENTRADA A TIEMPO: con tu defensor a menos de DEF_ALCANCE del que lleva la
+## pelota, un anillo se cierra sobre el atacante en DEF_CICLO segundos. La
+## parte final (verde) es la ventana buena: dura base + (DEF tuyo − REG
+## rival) × factor, entre MIN y MAX. Toca dentro de la ventana: entrada
+## (gana según DEF/FIS contra REG/FIS). Fuera de la ventana: te pasa o falta.
+## Si no tocas, al cerrarse el anillo el atacante intenta gambetearte.
+const DEF_ALCANCE := 3.4
+const DEF_CICLO := 1.0
+const DEF_VENTANA_BASE := 0.2
+const DEF_VENTANA_POR_PUNTO := 0.006
+const DEF_VENTANA_MIN := 0.09
+const DEF_VENTANA_MAX := 0.3
+const DEF_ENTRADA_BASE := 0.62
+const DEF_ENTRADA_POR_PUNTO := 0.018
+## Entrar desde atrás (ya te pasó) es más difícil y más falta.
+const DEF_DESDE_ATRAS := 0.5
+## Entrada fuera de tiempo: falta (base + desde atrás + por defensor malo) o te pasa.
+const DEF_FALTA_BASE := 0.35
+const DEF_FALTA_ATRAS := 0.3
+const DEF_FALTA_POR_PUNTO_MALO := 0.006
+const DEF_ATURDIDO := 1.3
+## Si no tocas: probabilidad de que te gambetee al cerrarse el anillo.
+const DEF_GAMBETA_BASE := 0.55
+const DEF_GAMBETA_POR_PUNTO := 0.015
+## Tus compañeros meten la pierna (poco) si el atacante pasa pegado.
+const DEF_ROBO_COMPANERO := 0.3
+const DEF_RADIO_COMPANERO := 1.2
+## Cortes de pase automáticos de tus defensores.
+const DEF_CORTE_RADIO := 0.7
+const DEF_CORTE_MENOS := 0.3
+## Tiros tapados por tus defensores.
+const DEF_PROB_BLOQUEO := 0.27
+## Tiro rival: velocidad (m/s). Tu portero ataja solo (como el rival en tus jugadas).
+const DEF_TIRO_VELOCIDAD := 19.0
+const DEF_TIRO_VELOCIDAD_CALIDAD := 8.0
+## Tu portero ataja seguro si la pelota pasa a menos de alcance × SEGURO, y
+## con probabilidad DUDA si llega justo.
+const DEF_PORTERO_SEGURO := 0.33
+const DEF_PORTERO_DUDA := 0.3
+## Penal: probabilidad de atajar (base + calidad del portero).
+const DEF_PENAL_ATAJA := 0.18
+const DEF_PENAL_ATAJA_CALIDAD := 0.12
+## Tiro libre: chance de que la barrera lo tape.
+const DEF_BARRERA := 0.15
+const DEF_TIRO_LIBRE_MAX := 30.0
