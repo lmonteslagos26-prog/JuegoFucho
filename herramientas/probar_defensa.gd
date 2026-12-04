@@ -4,7 +4,8 @@ extends SceneTree
 ## gol. Lo esperado: un jugador perfecto recibe un poco menos que la
 ## simulación (goles esperados del rival / ataques), uno que no toca, más.
 ##   nada: nunca toca. pronto: toca apenas aparece el anillo.
-##   perfecto: toca en la mitad de la ventana verde.
+##   perfecto: desliza hacia el atacante en la mitad de la ventana verde.
+##   torcido: igual pero con el dedo ~45° desviado.
 ## Uso: godot --headless --path . -s herramientas/probar_defensa.gd -- [club] [liga] [semilla]
 func _initialize() -> void:
 	_correr.call_deferred()
@@ -22,6 +23,10 @@ func _jugar(c, bot: String) -> Dictionary:
 				c.tocar()
 			elif bot == "perfecto" and c._anillo_t >= c.JA.DEF_CICLO - c.ventana * 0.5:
 				c.tocar()
+			elif bot == "torcido" and c._anillo_t >= c.JA.DEF_CICLO - c.ventana * 0.5:
+				# Desliza a tiempo pero con el dedo torcido (unos 45°).
+				var v: Vector2 = c.atacantes[c.lleva].pos - c.defensores[c.activo].pos
+				c.deslizar(v.rotated(0.8 if randf() < 0.5 else -0.8))
 		c._process(0.02)
 	c.terminada.disconnect(cb)
 	return fin
@@ -43,7 +48,7 @@ func _correr() -> void:
 	var c = load("res://scripts/defensa_clave.gd").new()
 	c.size = Vector2(688, 760)
 	root.add_child(c)
-	for bot in ["nada", "pronto", "perfecto"]:
+	for bot in ["nada", "pronto", "perfecto", "torcido"]:
 		var goles := 0
 		var textos := {}
 		var total := int(OS.get_environment("N")) if OS.get_environment("N") != "" else 300

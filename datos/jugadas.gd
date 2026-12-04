@@ -15,6 +15,13 @@ const OCASIONES_MAX := 7
 const MINUTOS_POR_SEGUNDO := 6.0
 ## Segundos que se ve el marcador final antes de pasar a las notas.
 const PAUSA_FINAL := 1.8
+## Segundos que se ve el final de una jugada (texto) antes de seguir, y la
+## pausa del reloj después.
+const FIN_JUGADA := 1.25
+const PAUSA_TRAS_JUGADA := 0.2
+## Minutos de partido antes de una jugada clave en que el equipo que ataca ya
+## lleva la pelota hacia el arco (en la cancha de fondo).
+const MINUTOS_PREVIA := 5.0
 
 
 # ============================================================ JUGADA
@@ -159,6 +166,16 @@ const DEF_VEL_COMPANEROS := 0.75
 ## Si no tocas, al cerrarse el anillo el atacante intenta gambetearte.
 const DEF_ALCANCE := 3.4
 const DEF_CICLO := 1.0
+## BARRIDA: deslizas el dedo (al menos DEF_DESLIZ_MIN_PX) y tu defensor se
+## barre en esa dirección a DEF_BARRIDA_VEL m/s durante DEF_BARRIDA_DUR s.
+## Si la barrida pasa a menos de DEF_BARRIDA_CONTACTO m del atacante (con el
+## dedo desviado unos 35° todavía llega; 45° ya no), hay entrada; si
+## no, queda DEF_BARRIDA_FALLA s en el piso.
+const DEF_DESLIZ_MIN_PX := 24.0
+const DEF_BARRIDA_VEL := 11.0
+const DEF_BARRIDA_DUR := 0.3
+const DEF_BARRIDA_CONTACTO := 0.8
+const DEF_BARRIDA_FALLA := 0.9
 const DEF_VENTANA_BASE := 0.2
 const DEF_VENTANA_POR_PUNTO := 0.006
 const DEF_VENTANA_MIN := 0.09

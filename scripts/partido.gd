@@ -82,7 +82,13 @@ func iniciar(d: Dictionary) -> void:
 	_agregar_ataques(float(d.xg_rival), 2, 90)
 	eventos.sort_custom(func(a, b): return a.min < b.min)
 	_armar()
+	_ambiente()
 	_actualizar()
+
+
+## Los 22 que juegan de fondo mientras corre el reloj (jugada_clave.ambiente).
+func _ambiente() -> void:
+	_cancha.ambiente(_equipo_jugada(), datos.equipo_rival, _colores_tuyo, _colores_rival)
 
 
 ## Los ataques del rival entre los minutos "desde" y "hasta": cuántos sale de
@@ -339,6 +345,7 @@ func _actualizar_espera() -> void:
 	if m != _posesion_min:
 		_posesion_min = m
 		_posesion = clampf(lerpf(_posesion, _posesion_base + randfn(0.0, 0.1), 0.25), 0.2, 0.8)
+		_cancha.amb_posesion = _posesion
 		var del_local := _posesion if datos.local else 1.0 - _posesion
 		_barra_posesion.value = del_local
 		_texto_posesion.text = "%d%% - %d%%" % [roundi(del_local * 100.0), 100 - roundi(del_local * 100.0)]
@@ -572,6 +579,9 @@ func _process(delta: float) -> void:
 		minuto = 45.0
 	_actualizar_espera()
 	_cambios_automaticos()
+	# Un poco antes de la jugada, el que ataca ya va con la pelota hacia el arco.
+	if not eventos.is_empty() and eventos[0].min - minuto < JA.MINUTOS_PREVIA:
+		_cancha.preparar_ataque(eventos[0].tipo == "ocasion")
 	while not eventos.is_empty() and eventos[0].min <= minuto:
 		var ev: Dictionary = eventos.pop_front()
 		minuto = float(ev.min)
@@ -579,10 +589,11 @@ func _process(delta: float) -> void:
 			_contar("%d'  ¡Ataca %s!" % [ev.min, datos.rival], Estilo.ROJO)
 			if not _pista_def_vista:
 				_pista_def_vista = true
-				_contar("Toca la pantalla cuando el anillo esté en verde: entrada")
+				_contar("Desliza el dedo hacia el atacante con el anillo en verde: barrida")
 			_estado = "jugada"
 			jugaste = true
 			_mostrar_cancha(_defensa)
+			_defensa.camara_desde(JugadaClave.LARGO - _cancha._camara)
 			_defensa.empezar(_equipo_jugada(), datos.equipo_rival, _colores_tuyo, _colores_rival)
 		else:
 			_contar("%d'  ¡Ocasión para tu equipo!" % ev.min, Estilo.VERDE)
@@ -614,9 +625,11 @@ func _al_terminar_defensa(r: Dictionary) -> void:
 		goles_rival += 1
 	_contar("%d'  %s" % [int(minuto), r.texto], Estilo.ROJO if r.gol else Estilo.AZUL)
 	_defensa.esperar()
+	_cancha.reanudar_ambiente("centro" if r.gol else "tu_arquero")
+	_cancha.camara_desde(JugadaClave.LARGO - _defensa._camara)
 	_mostrar_cancha(_cancha)
 	_estado = "corriendo"
-	_pausa = 0.5
+	_pausa = JA.PAUSA_TRAS_JUGADA
 	_actualizar()
 
 
@@ -630,8 +643,9 @@ func _al_terminar_jugada(r: Dictionary) -> void:
 		_festejar(r)
 		return
 	_cancha.esperar()
+	_cancha.reanudar_ambiente("su_arquero")
 	_estado = "corriendo"
-	_pausa = 0.5
+	_pausa = JA.PAUSA_TRAS_JUGADA
 	_actualizar()
 
 
@@ -641,7 +655,7 @@ func _al_terminar_jugada(r: Dictionary) -> void:
 ## si no, el partido sigue solo en FESTEJO_SEGUNDOS.
 
 const FestejoGol = preload("res://scripts/festejo_gol.gd")
-const FESTEJO_SEGUNDOS := 3.5
+const FESTEJO_SEGUNDOS := 3.0
 var _capa_gol: Control
 var _festejo_t := 0.0
 
@@ -673,8 +687,9 @@ func _fin_festejo() -> void:
 	if _estado != "festejo":
 		return
 	_cancha.esperar()
+	_cancha.reanudar_ambiente("centro")
 	_estado = "corriendo"
-	_pausa = 0.5
+	_pausa = JA.PAUSA_TRAS_JUGADA
 	_actualizar()
 
 
@@ -934,6 +949,8 @@ func _segundo_tiempo() -> void:
 	_prob_gol = clampf(xg / maxf(1.0, n), 0.05, 0.9)
 	jugaste = true
 	_lados(false)
+	_ambiente()
+	_cancha.reanudar_ambiente("centro")
 	_panel_descanso.queue_free()
 	_contar("46'  " + (" ".join(relato) if not relato.is_empty() else "Empieza el segundo tiempo."))
 	_contar("Cambio de lado: ahora atacas hacia abajo.")
@@ -1025,6 +1042,7 @@ func _cambiar(indice: int, sup: Dictionary, automatico := false) -> void:
 	_prob_gol = clampf(_prob_gol * f_tuyo, 0.03, 0.9)
 	_prob_gol_rival = clampf(_prob_gol_rival * f_rival, 0.03, 0.9)
 	_contar("%d'  Cambio: entra %s, sale %s." % [int(minuto), _apellido(sup), _apellido(sale.j)], Estilo.MORADO)
+	_ambiente()
 
 
 func _apellido(j: Dictionary) -> String:
