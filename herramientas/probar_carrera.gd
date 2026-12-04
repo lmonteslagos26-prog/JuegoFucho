@@ -76,5 +76,5 @@ func _correr() -> void:
 	p._charla = "criticar"
 	p._cambio = "atacar"
 	p._segundo_tiempo()
-	print("Descanso OK: ", p._relato.text, " · eventos 2º tiempo ", p.eventos.size(), " · prob ", p._prob_gol)
+	print("Descanso OK: ", p._relato_texto, " · eventos 2º tiempo ", p.eventos.size(), " · prob ", p._prob_gol)
 	quit()

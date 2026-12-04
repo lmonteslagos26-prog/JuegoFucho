@@ -742,10 +742,10 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		var pa := _a_pantalla(a.pos)
 		if k == lleva and (estado == "listo" or estado == "parado"):
 			draw_arc(pa, r + 5.0, 0, TAU, 28, Color(ROJO, 0.9), 3.0)
-		_jugador(pa, r, _color_rival.darkened(0.3) if a.aturdido > 0.0 else _color_rival, _borde_rival)
+		_jugador(pa, r, _color_rival.darkened(0.3) if a.aturdido > 0.0 else _color_rival, _borde_rival, _dorsal(a))
 	# Tu portero.
 	if not mi_portero.is_empty():
-		_jugador(_a_pantalla(mi_portero.pos), r, Color(0.3, 0.85, 0.55), Color(0.05, 0.2, 0.1))
+		_jugador(_a_pantalla(mi_portero.pos), r, Color(0.3, 0.85, 0.55), Color(0.05, 0.2, 0.1), _dorsal(mi_portero))
 	# Anillo de la entrada: se cierra sobre el atacante; verde = ¡ahora!
 	if estado == "listo" and _anillo_t >= 0.0 and lleva >= 0 and not _tocado:
 		var pa := _a_pantalla(_lleva_pos())
@@ -763,17 +763,9 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		if k == activo:
 			var pulso := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)
 			draw_arc(p, r + 6.0 + pulso * 3.0, 0, TAU, 32, DORADO, 3.0)
-		_jugador(p, r, _color_tuyo.darkened(0.35) if df.aturdido > 0.0 else _color_tuyo, _borde_tuyo)
-		var nombre: String = df.nombre
-		var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		var pos_texto := p + Vector2(-ancho / 2.0, r + 20.0)
-		draw_string_outline(fuente, pos_texto, nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 4, Color(0, 0, 0, 0.7))
-		draw_string(fuente, pos_texto, nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
-	# Pelota.
-	var pp := _a_pantalla(pelota)
-	draw_circle(pp + Vector2(2, 3), maxf(6.0, 0.55 * s), Color(0, 0, 0, 0.3))
-	draw_circle(pp, maxf(6.0, 0.55 * s), Color.WHITE)
-	draw_arc(pp, maxf(6.0, 0.55 * s), 0, TAU, 20, Color(0.1, 0.1, 0.1), 2.0)
+		_jugador(p, r, _color_tuyo.darkened(0.35) if df.aturdido > 0.0 else _color_tuyo, _borde_tuyo, _dorsal(df))
+		_nombre(p, r, df.nombre, k == activo)
+	_pelota(_a_pantalla(pelota), s)
 	_dibujar_tiempo(s, tiempo / JA.DEF_DURACION)
 	var color := Color.WHITE
 	if estado == "fin":

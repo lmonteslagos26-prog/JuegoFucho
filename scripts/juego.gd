@@ -716,6 +716,13 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 		var soy_local := local == nombre_club
 		gl = int(forzado.goles_tuyos) if soy_local else int(forzado.goles_rival)
 		gv = int(forzado.goles_rival) if soy_local else int(forzado.goles_tuyos)
+		# Quién jugó y cuántos minutos (con tus cambios del partido).
+		var eq_jugado: Dictionary = forzado.get("equipo", {})
+		if not eq_jugado.is_empty():
+			if soy_local:
+				eq_local = eq_jugado
+			else:
+				eq_visita = eq_jugado
 	if ctx.has("tabla"):
 		_anotar_partido(local, visita, gl, gv, ctx.tabla)
 	_stats = ctx.get("stats", estadisticas)
