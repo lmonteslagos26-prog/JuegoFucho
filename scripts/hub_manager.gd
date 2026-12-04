@@ -3,7 +3,8 @@ extends Control
 ## En Inicio, arriba ves tu club y tu dinero (en las demás secciones no, para
 ## dejar más espacio); abajo una barra para moverte entre secciones.
 ## Secciones: "Inicio", "Plantilla" (tácticas), "Entrenar" (instalaciones y
-## lista de jugadores), "Fichajes" y "Tabla".
+## lista de jugadores), "Fichajes", "Tabla" y "Club" (estadio, afición,
+## entradas, vitrina de trofeos y tu carrera).
 
 const TEXTOS_SECCIONES := {}
 const PantallaFichajes = preload("res://scripts/pantalla_fichajes.gd")
@@ -13,6 +14,8 @@ const FichaTactica = preload("res://scripts/ficha_tactica.gd")
 var tacticas_ui = PantallaTacticas.new(self)
 const PantallaEntrenamiento = preload("res://scripts/pantalla_entrenamiento.gd")
 var entrenamiento = PantallaEntrenamiento.new(self)
+const PantallaClub = preload("res://scripts/pantalla_club.gd")
+var club_ui = PantallaClub.new(self)
 const Bandera = preload("res://scripts/bandera.gd")
 const Paises = preload("res://datos/paises.gd")
 const Cal = preload("res://datos/calendario.gd")
@@ -43,37 +46,12 @@ func _ready() -> void:
 	%BotonMenu.pressed.connect(_al_tocar_menu)
 	for boton in %BotonesNav.get_children():
 		boton.pressed.connect(_al_elegir_seccion.bind(String(boton.name)))
-	_crear_boton_trofeos()
 	%TituloSeccion.get_parent().add_child(Estilo.marca(VERDE_UI, 40))
 	%TituloSeccion.get_parent().move_child(%TituloSeccion.get_parent().get_child(-1), 0)
 	_actualizar_datos()
 	_al_elegir_seccion("Inicio")
 	if Juego.carrera.despedido:
 		PantallaCarrera.ofertas(self, _volver_al_hub)
-
-
-# ------------------------------------------------------ Vitrina de trofeos
-## Botón con una copa al lado del nombre del club (solo se ve en Inicio).
-func _crear_boton_trofeos() -> void:
-	var fila: Node = %BotonMenu.get_parent()
-	for datos in [[IconoTrofeo.new(), "Trofeos", _abrir_vitrina.bind("club")],
-			[IconoManager.new(), "Tu carrera", func(): PantallaCarrera.estadisticas(self)]]:
-		var boton := Button.new()
-		boton.flat = true
-		boton.custom_minimum_size = Vector2(68, 76)
-		boton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		boton.tooltip_text = datos[1]
-		var icono: Control = datos[0]
-		icono.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		icono.offset_left = 8
-		icono.offset_top = 10
-		icono.offset_right = -8
-		icono.offset_bottom = -10
-		icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		boton.add_child(icono)
-		boton.pressed.connect(datos[2])
-		fila.add_child(boton)
-		fila.move_child(boton, %BotonMenu.get_index())
 
 
 func _actualizar_datos() -> void:
@@ -617,7 +595,7 @@ func _ajustar_margenes() -> void:
 	var justo := _seccion_actual == "Plantilla"
 	var inicio := _seccion_actual == "Inicio"
 	var lado := 10 if justo else (22 if inicio else 28)
-	if _seccion_actual != "Inicio" and not justo:
+	if _seccion_actual not in ["Inicio", "Club"] and not justo:
 		lado = maxi(lado, int((size.x - ANCHO_LISTAS) / 2.0))
 	contenido.add_theme_constant_override("margin_top", 10 if justo else (14 if inicio else 20))
 	contenido.add_theme_constant_override("margin_bottom", 10 if justo else (14 if inicio else 16))
@@ -654,6 +632,8 @@ func _al_elegir_seccion(nombre: String) -> void:
 			fichajes.mostrar(%ListaSeccion, %TextoSeccion)
 		"Entrenar":
 			entrenamiento.mostrar(%ListaSeccion, %TextoSeccion)
+		"Club":
+			club_ui.mostrar(%ListaSeccion, %TextoSeccion)
 		_:
 			%TextoSeccion.text = TEXTOS_SECCIONES.get(nombre, "") + "\n\nPróximamente."
 

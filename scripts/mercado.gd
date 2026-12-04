@@ -259,8 +259,13 @@ func presupuesto_por_puesto(club: String, puesto: int, total: int) -> Array:
 	var partes := [
 		{"concepto": "Derechos de TV", "monto": int(eco.get("base", 0))},
 		{"concepto": "Premio por terminar %dº" % puesto, "monto": int(eco.get("merito", 0)) * maxi(0, total - puesto + 1)},
-		{"concepto": "Patrocinios y estadio", "monto": ingreso_comercial(club)},
 	]
+	# Tu club: las entradas de tus partidos de local van aparte (pantalla Club).
+	if club == J.nombre_club and not ia_controla_tu_club:
+		partes.append({"concepto": "Patrocinios", "monto": J.estadio.patrocinios()})
+		partes.append({"concepto": "Entradas del estadio", "monto": J.estadio.entradas_estimadas()})
+	else:
+		partes.append({"concepto": "Patrocinios y estadio", "monto": ingreso_comercial(club)})
 	for p in premios_extra:
 		if p.club == club:
 			partes.append({"concepto": str(p.concepto), "monto": int(p.monto)})
@@ -497,6 +502,9 @@ func nueva_carrera_clubes() -> void:
 
 ## Carrera nueva: presupuestos de la IA y reputaciones desde ligas.gd.
 func nueva_carrera() -> void:
+	# Los clubes de afuera de la carrera anterior (los que bajaron a la
+	# League Two) no sirven para la nueva.
+	recargar_mundo()
 	presupuestos = {}
 	reputaciones = {}
 	limites = {}

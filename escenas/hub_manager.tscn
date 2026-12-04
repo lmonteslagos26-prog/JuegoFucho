@@ -200,3 +200,11 @@ theme_type_variation = &"BotonNav"
 toggle_mode = true
 button_group = SubResource("grupo_nav")
 text = "Tabla"
+
+[node name="Club" type="Button" parent="Columna/BarraInferior/Margen/BotonesNav"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BotonNav"
+toggle_mode = true
+button_group = SubResource("grupo_nav")
+text = "Club"
