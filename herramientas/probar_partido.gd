@@ -76,6 +76,20 @@ func _bot_listo(c, yo: Vector2) -> void:
 	c._regatear(hacia / c.JA.REGATE_POR_ARRASTRE)
 
 
+## Defiende un ataque rival tocando en la mitad de la ventana verde.
+func _defender(c) -> void:
+	var fin := {}
+	var cb := func(r): fin.merge(r)
+	c.terminada.connect(cb)
+	var paso := 0
+	while fin.is_empty() and paso < 3000:
+		paso += 1
+		if c.estado == "listo" and c._anillo_t >= c.JA.DEF_CICLO - c.ventana * 0.5 and not c._tocado:
+			c.tocar()
+		c._process(0.05)
+	c.terminada.disconnect(cb)
+
+
 func _correr() -> void:
 	await process_frame
 	var args := OS.get_cmdline_user_args()
@@ -113,7 +127,9 @@ func _correr() -> void:
 		var paso := 0
 		while p._estado != "final" and paso < 20000:
 			paso += 1
-			if p._estado == "jugada":
+			if p._estado == "jugada" and p._defensa.visible:
+				_defender(p._defensa)
+			elif p._estado == "jugada":
 				_jugar(p._cancha, ["tiro", "regate", "pase", "listo"][n % 4])
 			else:
 				p._process(0.1)

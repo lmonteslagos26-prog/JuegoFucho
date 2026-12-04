@@ -5,6 +5,7 @@ extends RefCounted
 
 const Escudo = preload("res://scripts/escudo.gd")
 const Cal = preload("res://datos/calendario.gd")
+const IconoReto = preload("res://scripts/icono_reto.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
 const FONDO := Color(0.059, 0.106, 0.176)
 const SUAVE := Color(0.75, 0.78, 0.82)
@@ -184,6 +185,7 @@ static func estadisticas(padre: Node) -> void:
 		"" if c.mejor_racha == 1 else "s"], 21))
 	rec.add_child(etiqueta("Derbis: %d ganados, %d empatados, %d perdidos" % [c.derbis.g, c.derbis.e, c.derbis.p], 21))
 	rec.add_child(etiqueta("Jugadores del mes de tus equipos: %d" % c.jugadores_mes, 21))
+	rec.add_child(etiqueta("Retos de temporada cumplidos: %d" % Juego.retos.cumplidos.size(), 21))
 
 	var cl := _tarjeta(lista, 6)
 	cl.add_child(etiqueta("CLUBES DIRIGIDOS", 20, DORADO))
@@ -246,6 +248,39 @@ static func noticias(padre: Node) -> void:
 
 
 ## Un titular con su fecha y una franja de color a la izquierda.
+## Una fila de reto de la temporada: icono dibujado, texto, barra de progreso
+## y premio. x: {texto, icono, hecho, progreso, meta, premio}
+static func fila_reto(x: Dictionary, tam: int = 22) -> HBoxContainer:
+	var fila := HBoxContainer.new()
+	fila.add_theme_constant_override("separation", 14)
+	var icono := IconoReto.new()
+	icono.tipo = str(x.icono)
+	icono.hecho = bool(x.hecho)
+	icono.custom_minimum_size = Vector2(52, 52)
+	icono.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	fila.add_child(icono)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	fila.add_child(col)
+	col.add_child(etiqueta(str(x.texto), tam, DORADO if x.hecho else Color.WHITE))
+	var abajo := HBoxContainer.new()
+	abajo.add_theme_constant_override("separation", 10)
+	col.add_child(abajo)
+	var b := Barra.new()
+	b.valor = 100.0 * mini(int(x.progreso), int(x.meta)) / maxf(1.0, float(x.meta))
+	b.color = VERDE if x.hecho else DORADO
+	b.custom_minimum_size = Vector2(0, 10)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	abajo.add_child(b)
+	var detalle := etiqueta(("Cumplido +%s" if x.hecho else "%d/%d · +%s") % ([Juego.dinero_corto(int(x.premio))] if x.hecho
+		else [mini(int(x.progreso), int(x.meta)), int(x.meta), Juego.dinero_corto(int(x.premio))]), tam - 4, VERDE if x.hecho else SUAVE)
+	detalle.autowrap_mode = TextServer.AUTOWRAP_OFF
+	abajo.add_child(detalle)
+	return fila
+
+
 static func titular(n: Dictionary, tam: int = 24) -> HBoxContainer:
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 14)

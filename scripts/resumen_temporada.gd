@@ -64,6 +64,12 @@ func _armar(r: Dictionary) -> void:
 			_texto(tarjeta, "¡Tienes %d oferta%s de otros clubes!" % [Juego.carrera.ofertas.size(),
 				"" if Juego.carrera.ofertas.size() == 1 else "s"], 24, DORADO)
 
+	# Retos de la temporada
+	if not r.get("retos", []).is_empty():
+		tarjeta = _tarjeta(c, "RETOS DE LA TEMPORADA")
+		for x in r.retos:
+			tarjeta.add_child(PantallaCarrera.fila_reto(x))
+
 	# Copas y Champions
 	if not r.get("copas", []).is_empty():
 		tarjeta = _tarjeta(c, "COPAS")

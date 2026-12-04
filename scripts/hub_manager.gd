@@ -127,6 +127,8 @@ var _etiqueta_partido: Label
 var _caja_confianza: VBoxContainer
 var _tarjeta_titulares: PanelContainer
 var _lista_titulares: VBoxContainer
+var _tarjeta_retos: PanelContainer
+var _lista_retos: VBoxContainer
 
 
 ## En Inicio: una etiqueta en la tarjeta del partido (derbi, última
@@ -164,6 +166,21 @@ func _crear_tarjetas_carrera() -> void:
 	_lista_titulares = VBoxContainer.new()
 	_lista_titulares.add_theme_constant_override("separation", 10)
 	col.add_child(_lista_titulares)
+	# Retos de la temporada (debajo de los titulares).
+	_tarjeta_retos = PanelContainer.new()
+	_tarjeta_retos.theme_type_variation = &"Tarjeta"
+	pagina_inicio.add_child(_tarjeta_retos)
+	pagina_inicio.move_child(_tarjeta_retos, 2)
+	var col_r := VBoxContainer.new()
+	col_r.add_theme_constant_override("separation", 12)
+	_tarjeta_retos.add_child(col_r)
+	var titulo_r := Label.new()
+	titulo_r.text = "RETOS DE LA TEMPORADA"
+	titulo_r.theme_type_variation = &"TextoEtiqueta"
+	col_r.add_child(titulo_r)
+	_lista_retos = VBoxContainer.new()
+	_lista_retos.add_theme_constant_override("separation", 14)
+	col_r.add_child(_lista_retos)
 
 
 func _actualizar_carrera(prox: Dictionary) -> void:
@@ -185,6 +202,12 @@ func _actualizar_carrera(prox: Dictionary) -> void:
 	_tarjeta_titulares.visible = not ultimas.is_empty()
 	for n in ultimas:
 		_lista_titulares.add_child(PantallaCarrera.titular(n, 24))
+	for h in _lista_retos.get_children():
+		h.queue_free()
+	var retos: Array = Juego.retos.resumen()
+	_tarjeta_retos.visible = not retos.is_empty() and not Juego.temporada_terminada()
+	for x in retos:
+		_lista_retos.add_child(PantallaCarrera.fila_reto(x))
 
 
 func _volver_al_hub() -> void:
