@@ -32,6 +32,8 @@ const NOMBRES_POSICION := {"POR": "Portero", "DEF": "Defensa", "MED": "Medio", "
 var _seccion_actual: String = "Inicio"
 ## Qué muestra la sección Tabla: "Tabla", "Goleadores", "Asistencias" o "Mejores"
 var _vista_tabla: String = "Tabla"
+## Ancho máximo de las listas en pantallas anchas (horizontal).
+const ANCHO_LISTAS := 1180
 
 
 func _ready() -> void:
@@ -135,7 +137,7 @@ var _lista_retos: VBoxContainer
 ## En Inicio: una etiqueta en la tarjeta del partido (derbi, última
 ## jornada...), la confianza de la directiva y los últimos titulares.
 func _crear_tarjetas_carrera() -> void:
-	_etiqueta_partido = %Resultado.get_parent().get_node("Etiqueta")
+	_etiqueta_partido = %BotonJugar.get_parent().get_node("Etiqueta")
 	var col_obj: Node = %Texto.get_parent()
 	col_obj.get_node("Etiqueta").text = "OBJETIVO DE LA DIRECTIVA"
 	_caja_confianza = VBoxContainer.new()
@@ -143,9 +145,7 @@ func _crear_tarjetas_carrera() -> void:
 	col_obj.move_child(_caja_confianza, %Texto.get_index() + 1)
 	_tarjeta_titulares = PanelContainer.new()
 	_tarjeta_titulares.theme_type_variation = &"Tarjeta"
-	pagina_inicio.add_child(_tarjeta_titulares)
-	pagina_inicio.move_child(_tarjeta_titulares, 1)
-	pagina_inicio.add_theme_constant_override("separation", 20)
+	%ColDerecha.add_child(_tarjeta_titulares)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_tarjeta_titulares.add_child(col)
@@ -170,8 +170,8 @@ func _crear_tarjetas_carrera() -> void:
 	# Retos de la temporada (debajo de los titulares).
 	_tarjeta_retos = PanelContainer.new()
 	_tarjeta_retos.theme_type_variation = &"Tarjeta"
-	pagina_inicio.add_child(_tarjeta_retos)
-	pagina_inicio.move_child(_tarjeta_retos, 2)
+	%ColDerecha.add_child(_tarjeta_retos)
+	%ColDerecha.move_child(_tarjeta_retos, 1)
 	var col_r := VBoxContainer.new()
 	col_r.add_theme_constant_override("separation", 12)
 	_tarjeta_retos.add_child(col_r)
@@ -227,8 +227,8 @@ func _abrir_vitrina(tipo: String = "club") -> void:
 	var margen := MarginContainer.new()
 	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for lado in ["margin_left", "margin_right"]:
-		margen.add_theme_constant_override(lado, 20)
-	margen.add_theme_constant_override("margin_top", 44)
+		margen.add_theme_constant_override(lado, 40)
+	margen.add_theme_constant_override("margin_top", 20)
 	margen.add_theme_constant_override("margin_bottom", 24)
 	pantalla.add_child(margen)
 	var col := VBoxContainer.new()
@@ -321,18 +321,33 @@ func _abrir_vitrina(tipo: String = "club") -> void:
 		estantes.add_child(estante)
 
 
+## Márgenes del contenido. En horizontal, las listas (Tabla, Fichajes,
+## Entrenar) no se estiran de lado a lado: quedan centradas con un ancho
+## cómodo de leer.
+func _ajustar_margenes() -> void:
+	var contenido: MarginContainer = $Columna/Contenido
+	var justo := _seccion_actual == "Plantilla"
+	var lado := 10 if justo else 28
+	if _seccion_actual != "Inicio" and not justo:
+		lado = maxi(lado, int((size.x - ANCHO_LISTAS) / 2.0))
+	contenido.add_theme_constant_override("margin_top", 10 if justo else 20)
+	contenido.add_theme_constant_override("margin_bottom", 10 if justo else 16)
+	contenido.add_theme_constant_override("margin_left", lado)
+	contenido.add_theme_constant_override("margin_right", lado)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and is_node_ready():
+		_ajustar_margenes()
+
+
 func _al_elegir_seccion(nombre: String) -> void:
 	_seccion_actual = nombre
 	pagina_inicio.visible = nombre == "Inicio"
 	pagina_otra.visible = nombre != "Inicio" and nombre != "Plantilla"
 	%PaginaPlantilla.visible = nombre == "Plantilla"
 	%BarraSuperior.visible = nombre == "Inicio"
-	# Sin la barra de arriba, se deja espacio para la hora/notch del teléfono.
-	var contenido: MarginContainer = $Columna/Contenido
-	var justo := nombre == "Plantilla"
-	contenido.add_theme_constant_override("margin_top", 32 if nombre == "Inicio" else 48)
-	for lado in ["margin_left", "margin_right", "margin_bottom"]:
-		contenido.add_theme_constant_override(lado, 10 if justo else 32)
+	_ajustar_margenes()
 	for hijo in %PaginaPlantilla.get_children():
 		hijo.queue_free()
 	if nombre == "Inicio":
@@ -400,7 +415,7 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	fondo.add_child(centro)
 
 	var carta := PanelContainer.new()
-	carta.custom_minimum_size = Vector2(520, 0)
+	carta.custom_minimum_size = Vector2(1000, 0)
 	var estilo := StyleBoxFlat.new()
 	var color_carta := Color("#C9A227") if j.media >= 80 else (Color("#A8B0B8") if j.media >= 70 else Color("#A0673A"))
 	estilo.bg_color = color_carta.darkened(0.55)
@@ -414,9 +429,15 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	carta.add_theme_stylebox_override("panel", estilo)
 	centro.add_child(carta)
 
+	# En horizontal la carta va en dos columnas: a la izquierda el cromo
+	# (media, nombre y atributos); a la derecha sus datos y los botones.
+	var dos := HBoxContainer.new()
+	dos.add_theme_constant_override("separation", 40)
+	carta.add_child(dos)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
-	carta.add_child(col)
+	col.custom_minimum_size = Vector2(470, 0)
+	dos.add_child(col)
 
 	var arriba := HBoxContainer.new()
 	arriba.add_theme_constant_override("separation", 20)
@@ -471,6 +492,11 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 		fila.add_child(_etiqueta(nombres[i], 32, Color.WHITE))
 		rejilla.add_child(fila)
 
+	col = VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	dos.add_child(col)
 	var m = Juego.mercado
 	var mercado_texto := "Valor: %s" % Juego.dinero_corto(m.valor(j))
 	if j.club != "":

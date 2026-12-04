@@ -14,16 +14,17 @@ config/icon="res://icon.svg"
 [autoload]
 
 Juego="*res://scripts/juego.gd"
+ArrastreScroll="*res://scripts/arrastre_scroll.gd"
 
 [display]
 
-window/size/viewport_width=720
-window/size/viewport_height=1280
-window/size/window_width_override=405
-window/size/window_height_override=720
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1040
+window/size/window_height_override=480
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=1
+window/handheld/orientation=0
 
 [gui]
 

@@ -22,30 +22,42 @@ mouse_filter = 2
 color = Color(0.059, 0.106, 0.176, 1)
 
 [node name="Margen" type="MarginContainer" parent="."]
+theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_right = 50
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_left = 50
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 40
-theme_override_constants/margin_top = 100
-theme_override_constants/margin_right = 40
-theme_override_constants/margin_bottom = 60
 
 [node name="Columna" type="VBoxContainer" parent="Margen"]
+theme_override_constants/separation = 14
 layout_mode = 2
-theme_override_constants/separation = 24
 
 [node name="Etiqueta" type="Label" parent="Margen/Columna"]
 layout_mode = 2
 theme_type_variation = &"TextoEtiqueta"
 text = "CLUB EXISTENTE"
 
-[node name="Titulo" type="Label" parent="Margen/Columna"]
+[node name="Arriba" type="HBoxContainer" parent="Margen/Columna"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="BotonVolver" type="Button" parent="Margen/Columna/Arriba"]
+size_flags_vertical = 4
+custom_minimum_size = Vector2(200, 70)
+unique_name_in_owner = true
+layout_mode = 2
+text = "Volver"
+
+[node name="Titulo" type="Label" parent="Margen/Columna/Arriba"]
+theme_override_font_sizes/font_size = 44
+size_flags_horizontal = 3
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 52
 text = "Elige tu club"
 
 [node name="Explicacion" type="Label" parent="Margen/Columna"]
@@ -80,9 +92,3 @@ theme_override_colors/font_color = Color(0.961, 0.773, 0.259, 1)
 theme_override_font_sizes/font_size = 24
 text = "Ojo: ya tienes una carrera guardada. Si empiezas otra, se reemplaza."
 autowrap_mode = 3
-
-[node name="BotonVolver" type="Button" parent="Margen/Columna"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 100)
-layout_mode = 2
-text = "Volver"

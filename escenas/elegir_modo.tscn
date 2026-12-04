@@ -33,20 +33,20 @@ mouse_filter = 2
 script = ExtResource("2_cancha")
 
 [node name="Margen" type="MarginContainer" parent="."]
+theme_override_constants/margin_bottom = 36
+theme_override_constants/margin_right = 70
+theme_override_constants/margin_top = 40
+theme_override_constants/margin_left = 70
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 50
-theme_override_constants/margin_top = 120
-theme_override_constants/margin_right = 50
-theme_override_constants/margin_bottom = 80
 
 [node name="Columna" type="VBoxContainer" parent="Margen"]
+theme_override_constants/separation = 22
 layout_mode = 2
-theme_override_constants/separation = 30
 
 [node name="Etiqueta" type="Label" parent="Margen/Columna"]
 layout_mode = 2
@@ -54,62 +54,71 @@ theme_type_variation = &"TextoEtiqueta"
 text = "JUGAR"
 
 [node name="Titulo" type="Label" parent="Margen/Columna"]
+theme_override_font_sizes/font_size = 48
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
-theme_override_font_sizes/font_size = 56
 text = "¿Cómo quieres empezar?"
 autowrap_mode = 3
 
-[node name="TarjetaCrear" type="PanelContainer" parent="Margen/Columna"]
+[node name="Tarjetas" type="HBoxContainer" parent="Margen/Columna"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 28
+
+[node name="TarjetaCrear" type="PanelContainer" parent="Margen/Columna/Tarjetas"]
+size_flags_horizontal = 3
 layout_mode = 2
 theme_type_variation = &"Tarjeta"
 
-[node name="Columna" type="VBoxContainer" parent="Margen/Columna/TarjetaCrear"]
+[node name="Columna" type="VBoxContainer" parent="Margen/Columna/Tarjetas/TarjetaCrear"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Titulo" type="Label" parent="Margen/Columna/TarjetaCrear/Columna"]
+[node name="Titulo" type="Label" parent="Margen/Columna/Tarjetas/TarjetaCrear/Columna"]
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
 theme_override_font_sizes/font_size = 38
 text = "Crear tu propio club"
 
-[node name="Texto" type="Label" parent="Margen/Columna/TarjetaCrear/Columna"]
+[node name="Texto" type="Label" parent="Margen/Columna/Tarjetas/TarjetaCrear/Columna"]
+size_flags_vertical = 3
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
 theme_override_font_sizes/font_size = 26
 text = "Le pones nombre y empiezas desde cero en la División 5."
 autowrap_mode = 3
 
-[node name="BotonCrear" type="Button" parent="Margen/Columna/TarjetaCrear/Columna"]
+[node name="BotonCrear" type="Button" parent="Margen/Columna/Tarjetas/TarjetaCrear/Columna"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
 theme_type_variation = &"BotonPrincipal"
 text = "Crear club"
 
-[node name="TarjetaExistente" type="PanelContainer" parent="Margen/Columna"]
+[node name="TarjetaExistente" type="PanelContainer" parent="Margen/Columna/Tarjetas"]
+size_flags_horizontal = 3
 layout_mode = 2
 theme_type_variation = &"Tarjeta"
 
-[node name="Columna" type="VBoxContainer" parent="Margen/Columna/TarjetaExistente"]
+[node name="Columna" type="VBoxContainer" parent="Margen/Columna/Tarjetas/TarjetaExistente"]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Titulo" type="Label" parent="Margen/Columna/TarjetaExistente/Columna"]
+[node name="Titulo" type="Label" parent="Margen/Columna/Tarjetas/TarjetaExistente/Columna"]
 layout_mode = 2
 theme_type_variation = &"TextoTitulo"
 theme_override_font_sizes/font_size = 38
 text = "Dirigir un club existente"
 
-[node name="Texto" type="Label" parent="Margen/Columna/TarjetaExistente/Columna"]
+[node name="Texto" type="Label" parent="Margen/Columna/Tarjetas/TarjetaExistente/Columna"]
+size_flags_vertical = 3
 layout_mode = 2
 theme_type_variation = &"TextoSuave"
 theme_override_font_sizes/font_size = 26
 text = "Elige uno de los clubes de la liga, cada uno con su dinero y su dificultad."
 autowrap_mode = 3
 
-[node name="BotonExistente" type="Button" parent="Margen/Columna/TarjetaExistente/Columna"]
+[node name="BotonExistente" type="Button" parent="Margen/Columna/Tarjetas/TarjetaExistente/Columna"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
@@ -117,11 +126,12 @@ theme_type_variation = &"BotonPrincipal"
 text = "Elegir club"
 
 [node name="Espacio" type="Control" parent="Margen/Columna"]
+visible = false
 layout_mode = 2
-size_flags_vertical = 3
 
 [node name="BotonVolver" type="Button" parent="Margen/Columna"]
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(260, 80)
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 100)
 layout_mode = 2
 text = "Volver"
