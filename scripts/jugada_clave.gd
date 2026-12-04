@@ -1,6 +1,8 @@
 extends Control
-## JUGADA CLAVE: una ocasión de gol que juegas tú, en una cancha vista desde
-## arriba (atacas hacia el arco de arriba).
+## JUGADA CLAVE: una ocasión de gol que juegas tú, en la cancha entera
+## acostada en la pantalla (horizontal). arco_derecha dice hacia qué arco
+## atacas: en el segundo tiempo se cambia de lado. Por dentro, la jugada usa
+## metros con el arco en y = 0 (_a_pantalla y _dir_cancha hacen el giro).
 ##   - Toca a un compañero: le pasas la pelota.
 ##   - Arrastra al que tiene la pelota (como una honda): sale regateando
 ##     hacia el lado contrario de donde arrastras.
@@ -80,6 +82,11 @@ var _intentaron := {}  # rivales que ya se tiraron a cortar este pase
 var _pasador_e: Dictionary = {}
 var _portero_sale := false
 var _portero_vuela := Vector2.ZERO  # hacia dónde se tira en un tiro
+## Lado de la pantalla donde está el arco de la jugada (y = 0).
+var arco_derecha := true
+## Espacio libre arriba y abajo de la cancha (marcador y relato).
+var margen_arriba := 0.0
+var margen_abajo := 0.0
 
 
 func _ready() -> void:
@@ -240,23 +247,46 @@ func _velocidad(e: Dictionary, mio: bool) -> float:
 ## Metros de cancha que se ven: en pantallas altas (teléfono) se ve más
 ## cancha hacia atrás (hasta la cancha entera), así llena la pantalla.
 func _fondo_visible() -> float:
-	return clampf(size.y * (ANCHO + 4.0) / maxf(1.0, size.x) - 4.0, FONDO, LARGO)
+	return LARGO
 
 
+## Píxeles por metro: la cancha entera (68 m de alto) entra entre el marcador
+## y el relato, y a lo largo cabe con un poco de borde.
 func _escala() -> float:
-	return minf(size.x / (ANCHO + 4.0), size.y / (_fondo_visible() + 4.0))
+	return minf((size.x - 16.0) / (LARGO + 6.0), (size.y - margen_arriba - margen_abajo - 6.0) / (ANCHO + 2.0))
+
+
+## Centro de la cancha en la pantalla.
+func _centro() -> Vector2:
+	return Vector2(size.x / 2.0, margen_arriba + (size.y - margen_arriba - margen_abajo) / 2.0)
 
 
 func _a_pantalla(p: Vector2) -> Vector2:
-	var s := _escala()
-	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - _fondo_visible() * s) / 2.0 + s)
-	return origen + p * s
+	return _centro() + _dir_pantalla(p - Vector2(ANCHO / 2.0, LARGO / 2.0)) * _escala()
 
 
 func _a_cancha(p: Vector2) -> Vector2:
-	var s := _escala()
-	var origen := Vector2((size.x - ANCHO * s) / 2.0, (size.y - _fondo_visible() * s) / 2.0 + s)
-	return (p - origen) / s
+	return Vector2(ANCHO / 2.0, LARGO / 2.0) + _dir_cancha(p - _centro()) / _escala()
+
+
+## Una dirección de la cancha (metros, el arco hacia -y) en la pantalla.
+func _dir_pantalla(v: Vector2) -> Vector2:
+	return Vector2(-v.y, v.x) if arco_derecha else Vector2(v.y, -v.x)
+
+
+## Una dirección de la pantalla en la cancha.
+func _dir_cancha(v: Vector2) -> Vector2:
+	return Vector2(v.y, -v.x) if arco_derecha else Vector2(-v.y, v.x)
+
+
+## Lo que gira la cancha (para los arcos dibujados).
+func _giro() -> float:
+	return PI / 2.0 if arco_derecha else -PI / 2.0
+
+
+## Tamaño (radio) de un jugador en la pantalla.
+func _radio_ficha() -> float:
+	return maxf(18.0, RADIO_JUGADOR * 1.35 * _escala())
 
 
 # ================================================================ TOQUES
@@ -286,13 +316,14 @@ func _gui_input(event: InputEvent) -> void:
 ## Radio (en pantalla) donde un toque agarra al jugador para el regate:
 ## la ficha y un poquito más, para el dedo.
 func _radio_agarre() -> float:
-	return maxf(15.0, RADIO_JUGADOR * 1.15 * _escala()) + JA.REGATE_MARGEN_DEDO
+	return _radio_ficha() + JA.REGATE_MARGEN_DEDO
 
 
-## Un deslizamiento hacia arriba (hacia el arco) es tiro aunque empiece en
-## la ficha: la honda del regate se tira hacia atrás o de costado.
+## Un deslizamiento hacia el arco es tiro aunque empiece en la ficha: la
+## honda del regate se tira hacia atrás o de costado. mov va en la pantalla.
 func _es_tiro(mov: Vector2) -> bool:
-	return mov.y < -JA.TIRO_MINIMO_PX and -mov.y > absf(mov.x) * 0.6
+	var m := _dir_cancha(mov)
+	return m.y < -JA.TIRO_MINIMO_PX and -m.y > absf(m.x) * 0.6
 
 
 func _soltar(fin: Vector2) -> void:
@@ -302,7 +333,7 @@ func _soltar(fin: Vector2) -> void:
 		_arrastrando = false
 	if _arrastrando:
 		_arrastrando = false
-		var tiron := (_a_pantalla(tuyos[con_pelota].pos) - fin) / _escala()
+		var tiron := _dir_cancha(_a_pantalla(tuyos[con_pelota].pos) - fin) / _escala()
 		if tiron.length() > 0.8 and estado == "listo":
 			_regatear(tiron)
 		return
@@ -322,10 +353,11 @@ func _soltar(fin: Vector2) -> void:
 		if mejor >= 0:
 			_pasar(mejor)
 		return
-	if mov.y < -JA.TIRO_MINIMO_PX:
+	var mov_c := _dir_cancha(mov)
+	if mov_c.y < -JA.TIRO_MINIMO_PX:
 		var dur := maxf(0.05, Time.get_ticks_msec() / 1000.0 - _toque_tiempo)
 		var potencia := clampf(mov.length() / dur / 2600.0, 0.25, 1.0)
-		_tirar(mov.normalized(), potencia)
+		_tirar(mov_c.normalized(), potencia)
 	else:
 		_avisar("Para tirar, desliza hacia el arco")
 
@@ -354,7 +386,7 @@ func _pasar(i: int) -> void:
 	_vuelo_dur = maxf(0.2, d / velocidad)
 	var controla: bool = llega.distance_to(hacia) <= alcance
 	var nombre_pasador: String = str(pasador.e.j.id)
-	Mono.accion(pasador, "patada", hacia - desde)
+	Mono.accion(pasador, "patada", _dir_pantalla(hacia - desde))
 	_al_llegar = func():
 		_accion(nombre_pasador, "pase" if controla else "pase_malo")
 		if controla:
@@ -390,7 +422,7 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 	var x_final := x_apunta + randfn(0.0, error)
 	var velocidad := JA.TIRO_LENTO + JA.TIRO_EXTRA * potencia
 	var destino := Vector2(x_final, -0.4)
-	Mono.accion(tirador, "patada", direccion)
+	Mono.accion(tirador, "patada", _dir_pantalla(direccion))
 	var texto := ""
 	var gol := false
 	# 1) ¿Lo tapa un defensor en el camino?
@@ -779,7 +811,7 @@ func _duelos() -> void:
 		if r.pos.y > dueno.pos.y + 0.5:
 			p *= JA.ROBO_DESDE_ATRAS  # viene de atrás: ya lo pasaste
 		if randf() < p:
-			Mono.accion(r, "barrida", dueno.pos - r.pos)
+			Mono.accion(r, "barrida", _dir_pantalla(dueno.pos - r.pos))
 			_accion(str(dueno.e.j.id), "robo")
 			_terminar(false, "%s te quitó la pelota" % _apellido(str(r.e.j.nombre)))
 		else:
@@ -807,63 +839,53 @@ func _draw() -> void:
 		return
 	var s := _escala()
 	var fuente := get_theme_default_font()
-	var r := maxf(15.0, RADIO_JUGADOR * 1.15 * s)
+	var r := _radio_ficha()
 	_dibujar_jugada(s, fuente, r)
 
 
-## Césped, líneas y el arco. Devuelve false si no hay jugada (cancha a oscuras).
+## La cancha entera con sus dos arcos. Devuelve false si no hay jugada
+## (cancha a oscuras, mientras corre el reloj).
 func _dibujar_cancha() -> bool:
 	var s := _escala()
-	var esquina := _a_pantalla(Vector2(-1.5, -3.0))
-	var fondo := _fondo_visible()
-	var abajo := _a_pantalla(Vector2(ANCHO + 1.5, fondo + (3.0 if fondo >= LARGO else 0.0)))
-	draw_rect(Rect2(esquina, abajo - esquina), CESPED_BORDE)
-	var adentro_a := _a_pantalla(Vector2(0, 0))
-	var adentro_b := _a_pantalla(Vector2(ANCHO, minf(fondo, LARGO)))
-	draw_rect(Rect2(adentro_a, adentro_b - adentro_a), CESPED)
-	var franja := 6.0
-	var y := 0.0
-	var n := 0
-	while y < fondo:
+	draw_rect(_rect(Vector2(-3.0, -6.0), Vector2(ANCHO + 3.0, LARGO + 6.0)), CESPED_BORDE)
+	draw_rect(_rect(Vector2(0, 0), Vector2(ANCHO, LARGO)), CESPED)
+	var franja := LARGO / 14.0
+	for n in 14:
 		if n % 2 == 0:
-			var a := _a_pantalla(Vector2(0, y))
-			var b := _a_pantalla(Vector2(ANCHO, minf(fondo, y + franja)))
-			draw_rect(Rect2(a, b - a), CESPED_CLARO)
-		y += franja
-		n += 1
+			draw_rect(_rect(Vector2(0, n * franja), Vector2(ANCHO, (n + 1) * franja)), CESPED_CLARO)
 	var g := maxf(2.0, s * 0.18)
-	draw_line(_a_pantalla(Vector2(0, 0)), _a_pantalla(Vector2(ANCHO, 0)), LINEAS, g)
-	draw_line(_a_pantalla(Vector2(0, 0)), _a_pantalla(Vector2(0, fondo)), LINEAS, g)
-	draw_line(_a_pantalla(Vector2(ANCHO, 0)), _a_pantalla(Vector2(ANCHO, fondo)), LINEAS, g)
-	_linea_rect(Rect2(13.84, 0, 40.32, 16.5), g)
-	_linea_rect(Rect2(24.84, 0, 18.32, 5.5), g)
-	draw_circle(_a_pantalla(Vector2(34, 11)), maxf(3.0, s * 0.3), LINEAS)
-	draw_arc(_a_pantalla(Vector2(34, 11)), 9.15 * s, deg_to_rad(37), deg_to_rad(143), 24, LINEAS, g)
-	draw_line(_a_pantalla(Vector2(0, 52.5)), _a_pantalla(Vector2(ANCHO, 52.5)), LINEAS, g)
-	draw_arc(_a_pantalla(Vector2(34, 52.5)), 9.15 * s, PI, TAU, 32, LINEAS, g)
-	if fondo > 62.0:
-		draw_arc(_a_pantalla(Vector2(34, 52.5)), 9.15 * s, 0, PI, 32, LINEAS, g)
-	if fondo >= LARGO:
-		# Cancha entera (pantallas altas): la otra mitad con su área y su arco.
-		draw_line(_a_pantalla(Vector2(0, LARGO)), _a_pantalla(Vector2(ANCHO, LARGO)), LINEAS, g)
-		_linea_rect(Rect2(13.84, LARGO - 16.5, 40.32, 16.5), g)
-		_linea_rect(Rect2(24.84, LARGO - 5.5, 18.32, 5.5), g)
-		draw_arc(_a_pantalla(Vector2(34, LARGO - 11)), 9.15 * s, deg_to_rad(217), deg_to_rad(323), 24, LINEAS, g)
-		var otro_a := _a_pantalla(Vector2(PALO_IZQ, LARGO))
-		var otro_b := _a_pantalla(Vector2(PALO_DER, LARGO + 2.2))
-		draw_rect(Rect2(otro_a, otro_b - otro_a), Color.WHITE, false, g * 1.3)
-	# Arco con red
-	var arco_a := _a_pantalla(Vector2(PALO_IZQ, -2.2))
-	var arco_b := _a_pantalla(Vector2(PALO_DER, 0))
-	draw_rect(Rect2(arco_a, arco_b - arco_a), Color(1, 1, 1, 0.12))
-	for k in 9:
-		var x := lerpf(arco_a.x, arco_b.x, k / 8.0)
-		draw_line(Vector2(x, arco_a.y), Vector2(x, arco_b.y), Color(1, 1, 1, 0.25), 1.0)
-	draw_rect(Rect2(arco_a, arco_b - arco_a), Color.WHITE, false, g * 1.3)
+	_linea_rect(Rect2(0, 0, ANCHO, LARGO), g)
+	draw_line(_a_pantalla(Vector2(0, LARGO / 2.0)), _a_pantalla(Vector2(ANCHO, LARGO / 2.0)), LINEAS, g)
+	var medio := _a_pantalla(Vector2(ANCHO / 2.0, LARGO / 2.0))
+	draw_arc(medio, 9.15 * s, 0, TAU, 40, LINEAS, g)
+	draw_circle(medio, maxf(3.0, s * 0.3), LINEAS)
+	for lado in 2:
+		# lado 0: el arco de la jugada (y = 0); lado 1: el otro.
+		var y0 := 0.0 if lado == 0 else LARGO
+		var dy := 1.0 if lado == 0 else -1.0
+		_linea_rect(Rect2(13.84, minf(y0, y0 + dy * 16.5), 40.32, 16.5), g)
+		_linea_rect(Rect2(24.84, minf(y0, y0 + dy * 5.5), 18.32, 5.5), g)
+		var penal := _a_pantalla(Vector2(34, y0 + dy * 11.0))
+		draw_circle(penal, maxf(3.0, s * 0.3), LINEAS)
+		var a0 := deg_to_rad(37) if lado == 0 else deg_to_rad(217)
+		draw_arc(penal, 9.15 * s, a0 + _giro(), a0 + deg_to_rad(106) + _giro(), 24, LINEAS, g)
+		# Arco con red
+		var fondo_arco := y0 - dy * 2.2
+		draw_rect(_rect(Vector2(PALO_IZQ, fondo_arco), Vector2(PALO_DER, y0)), Color(1, 1, 1, 0.12))
+		for k in 9:
+			var x := lerpf(PALO_IZQ, PALO_DER, k / 8.0)
+			draw_line(_a_pantalla(Vector2(x, fondo_arco)), _a_pantalla(Vector2(x, y0)), Color(1, 1, 1, 0.25), 1.0)
+		draw_rect(_rect(Vector2(PALO_IZQ, fondo_arco), Vector2(PALO_DER, y0)), Color.WHITE, false, g * 1.3)
 	if estado == "espera":
-		draw_rect(Rect2(esquina, abajo - esquina), Color(0, 0, 0, 0.35))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
 		return false
 	return true
+
+
+## Rectángulo en la pantalla entre dos esquinas de la cancha (en metros).
+func _rect(a: Vector2, b: Vector2) -> Rect2:
+	var pa := _a_pantalla(a)
+	return Rect2(pa, _a_pantalla(b) - pa).abs()
 
 
 func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
@@ -871,7 +893,7 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 	if _arrastrando and _tocando and con_pelota >= 0 and not _es_tiro(_toque_ahora - _toque_inicio):
 		var c := _a_pantalla(tuyos[con_pelota].pos)
 		draw_line(c, _toque_ahora, Color(1, 1, 1, 0.5), 3.0)
-		var tiron := (c - _toque_ahora) / s
+		var tiron := _dir_cancha(c - _toque_ahora) / s
 		if tiron.length() > 0.8:
 			var largo := clampf(tiron.length() * JA.REGATE_POR_ARRASTRE, 2.0, JA.REGATE_MAXIMO)
 			var fin := _a_pantalla(tuyos[con_pelota].pos + tiron.normalized() * largo)
@@ -903,6 +925,7 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		var festeja: bool = estado == "fin" and i == con_pelota and _resultado.get("gol", false)
 		_mono(tuyos[i], r, _color_tuyo, _borde_tuyo, true, "festejo" if festeja else "")
 		_nombre(p, r, tuyos[i].nombre, i == con_pelota)
+	_vaciar_colas()
 	_pelota(_pelota_en_pantalla(r), s)
 	_dibujar_tiempo(s, tiempo / JA.DURACION)
 	_dibujar_mensaje(fuente, DORADO if _resultado.get("gol", false) else Color.WHITE)
@@ -910,7 +933,7 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 
 ## Barra del tiempo que le queda a la jugada (fraccion de 0 a 1).
 func _dibujar_tiempo(s: float, fraccion: float) -> void:
-	var barra := Rect2(_a_pantalla(Vector2(2, _fondo_visible() - 2.8)), Vector2((ANCHO - 4.0) * s, 10))
+	var barra := Rect2(Vector2(size.x - 236.0, 14.0), Vector2(220.0, 10.0))
 	draw_style_box(Estilo.caja(Color(0, 0, 0, 0.4), 5), barra.grow(2))
 	var f := clampf(fraccion, 0, 1)
 	if f > 0.02:
@@ -935,17 +958,37 @@ func _dibujar_mensaje(fuente: Font, color: Color) -> void:
 
 
 func _linea_rect(rect: Rect2, grosor: float) -> void:
-	var a := _a_pantalla(rect.position)
-	var b := _a_pantalla(rect.end)
-	draw_rect(Rect2(a, b - a), LINEAS, false, grosor)
+	draw_rect(_rect(rect.position, rect.end), LINEAS, false, grosor)
 
 
 ## Un jugador: un monito animado (scripts/mono.gd) con la camiseta y el
 ## short del club y su número. mira_arriba = hacia dónde mira quieto.
 func _mono(ent: Dictionary, r: float, camiseta: Color, short: Color, mira_arriba: bool,
 		pose := "", lado := 1.0) -> void:
+	# Se dibujan al final, ordenados de arriba a abajo (el de adelante tapa).
+	_cola_monos.append([_a_pantalla(ent.pos).y, func(): _mono_ya(ent, r, camiseta, short, mira_arriba, pose, lado)])
+
+
+var _cola_monos: Array = []
+var _cola_nombres: Array = []
+
+
+## Dibuja los monos y después los nombres que quedaron en cola.
+func _vaciar_colas() -> void:
+	_cola_monos.sort_custom(func(a, b): return a[0] < b[0])
+	for m in _cola_monos:
+		m[1].call()
+	for n in _cola_nombres:
+		n.call()
+	_cola_monos = []
+	_cola_nombres = []
+
+
+func _mono_ya(ent: Dictionary, r: float, camiseta: Color, short: Color, mira_arriba: bool,
+		pose: String, lado: float) -> void:
 	Mono.dibujar(self, ent, _a_pantalla(ent.pos), r, {"camiseta": camiseta, "short": short,
-		"numero": _dorsal(ent), "mira_arriba": mira_arriba, "pose": pose, "lado": lado,
+		"numero": _dorsal(ent), "mira": _dir_pantalla(Vector2(0, -1.0 if mira_arriba else 1.0)),
+		"escala": _escala(), "pose": pose, "estirada": _dir_pantalla(Vector2(lado, 0)),
 		"portero": ent.get("por", false), "fuente": _negrita()})
 
 
@@ -966,6 +1009,10 @@ func _pelota_en_pantalla(r: float) -> Vector2:
 
 ## Nombre debajo de la ficha, en una pastilla oscura (dorada si lleva la pelota).
 func _nombre(p: Vector2, r: float, nombre: String, destacar := false) -> void:
+	_cola_nombres.append(func(): _nombre_ya(p, r, nombre, destacar))
+
+
+func _nombre_ya(p: Vector2, r: float, nombre: String, destacar: bool) -> void:
 	var fuente := _negrita()
 	var tam := 16
 	var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x

@@ -112,4 +112,22 @@ func _correr() -> void:
 	var p3 = hub.get_child(hub.get_child_count() - 1)
 	p3._descanso()
 	await _foto("descanso")
+	# Segundo tiempo: se cambia de lado (atacas a la izquierda, defiendes a la derecha).
+	p3._charla = "animar"
+	p3._segundo_tiempo()
+	print("Segundo tiempo: ataca a la derecha = ", p3._cancha.arco_derecha, ", su arco a la derecha = ", p3._defensa.arco_derecha)
+	p3.set_process(false)
+	p3._estado = "jugada"
+	p3._mostrar_cancha(p3._cancha)
+	p3._cancha.empezar(p3._equipo_jugada(), p3.datos.equipo_rival, p3._colores_tuyo, p3._colores_rival)
+	for k in 12:
+		await process_frame
+	p3._cancha.set_process(false)
+	await _foto("segundo-tiempo-ataque")
+	p3._mostrar_cancha(p3._defensa)
+	p3._defensa.empezar(p3._equipo_jugada(), p3.datos.equipo_rival, p3._colores_tuyo, p3._colores_rival)
+	for k in 12:
+		await process_frame
+	p3._defensa.set_process(false)
+	await _foto("segundo-tiempo-defensa")
 	quit()

@@ -183,7 +183,7 @@ func tocar() -> void:
 	var df: Dictionary = defensores[activo]
 	var c: Dictionary = atacantes[lleva]
 	var a_tiempo := _anillo_t >= JA.DEF_CICLO - ventana
-	Mono.accion(df, "barrida", c.pos - df.pos)
+	Mono.accion(df, "barrida", _dir_pantalla(c.pos - df.pos))
 	if a_tiempo and randf() < _prob_entrada(df, c):
 		_accion_def(str(df.e.j.id), "entrada")
 		_terminar(false, "¡Entrada limpia de %s!" % df.nombre)
@@ -409,7 +409,7 @@ func _rival_pasa(k: int) -> void:
 	var error := JA.ERROR_PASE_BASE + dist * JA.ERROR_PASE_POR_METRO * (1.5 - q)
 	var llega := _dentro(receptor.pos + Vector2(randfn(0.0, error), randfn(0.0, error)))
 	_pasador_e = pasador.e
-	Mono.accion(pasador, "patada", receptor.pos - pasador.pos)
+	Mono.accion(pasador, "patada", _dir_pantalla(receptor.pos - pasador.pos))
 	_intentaron = {}
 	_vuelo_desde = pelota
 	_vuelo_hasta = llega
@@ -566,7 +566,7 @@ func _robos_companeros() -> void:
 		df.intento = 1.5
 		var p := _prob_entrada(df, c) * JA.DEF_ROBO_COMPANERO
 		if randf() < p:
-			Mono.accion(df, "barrida", c.pos - df.pos)
+			Mono.accion(df, "barrida", _dir_pantalla(c.pos - df.pos))
 			_accion_def(str(df.e.j.id), "entrada")
 			_terminar(false, "¡%s le quitó la pelota!" % df.nombre)
 			return
@@ -640,7 +640,7 @@ func _mover_mi_portero(d: float) -> void:
 ## tipo: "tiro", "penal" o "libre".
 func _rival_tira(k: int, desde: Vector2, tipo: String) -> void:
 	var tirador: Dictionary = atacantes[k]
-	Mono.accion(tirador, "patada", Vector2(34, 0) - desde)
+	Mono.accion(tirador, "patada", _dir_pantalla(Vector2(34, 0) - desde))
 	var q := _calidad(_atributo(tirador.e, 1, false))
 	var dist := desde.distance_to(Vector2(34, 0))
 	if tipo == "penal" and not mi_portero.is_empty():
@@ -774,6 +774,7 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		var gana: bool = estado == "fin" and not _resultado.get("gol", false) and k == activo and df.aturdido <= 0.0
 		_mono(df, r, _color_tuyo, _borde_tuyo, false, "festejo" if gana else ("tirado" if df.aturdido > 0.0 else ""))
 		_nombre(p, r, df.nombre, k == activo)
+	_vaciar_colas()
 	_pelota(_pelota_en_pantalla(r), s)
 	_dibujar_tiempo(s, tiempo / JA.DEF_DURACION)
 	var color := Color.WHITE

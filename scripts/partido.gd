@@ -20,7 +20,10 @@ const Escudo = preload("res://scripts/escudo.gd")
 const Dorsales = preload("res://scripts/dorsales.gd")
 const A = preload("res://datos/ajustes.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
-const RELATO_MAX := 5
+const RELATO_MAX := 2
+## Alto de la franja del marcador (arriba) y de la de abajo (relato y botones).
+const ALTO_MARCADOR := 46.0
+const ALTO_ABAJO := 62.0
 
 var datos: Dictionary = {}
 var minuto := 0.0
@@ -98,6 +101,9 @@ func _colores(club: String) -> Array:
 	return [Color(str(c.get("color", "#DDDDDD"))), Color(str(c.get("color2", "#222222")))]
 
 
+## Toda la pantalla es la cancha. Encima, arriba al centro, el marcador;
+## abajo del todo el relato; en las esquinas de abajo "Simular" (izquierda)
+## y "Cambios" (derecha), que pausa para meter jugadores.
 func _armar() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -105,88 +111,170 @@ func _armar() -> void:
 	fondo.color = Estilo.FONDO_PANTALLA
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
-	var margen := MarginContainer.new()
-	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for lado in ["left", "right", "top", "bottom"]:
-		margen.add_theme_constant_override("margin_" + lado, 14)
-	add_child(margen)
-	# En horizontal: la cancha a la izquierda, a toda la altura; a la derecha
-	# el marcador, el relato y los botones.
-	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 16)
-	margen.add_child(fila)
-	# La cancha ocupa todo el espacio libre (se dibuja a escala, sin estirarse).
 	_cancha = JugadaClave.new()
 	_defensa = DefensaClave.new()
 	for c in [_cancha, _defensa]:
-		c.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		c.size_flags_stretch_ratio = 1.6
-		c.custom_minimum_size = Vector2(300, 300)
-		fila.add_child(c)
+		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		c.margen_arriba = ALTO_MARCADOR
+		c.margen_abajo = ALTO_ABAJO
+		add_child(c)
+	_lados(true)
 	_cancha.terminada.connect(_al_terminar_jugada)
 	_defensa.terminada.connect(_al_terminar_defensa)
 	_defensa.visible = false
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.custom_minimum_size = Vector2(380, 0)
-	fila.add_child(col)
-	# Marcador: competición y reloj en la franja; un renglón por club con su
-	# escudo, su color y sus goles.
-	var t := Estilo.tarjeta(col, str(datos.texto), Callable(), false, DORADO, 15)
-	_info = t[2]
-	_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_info.add_theme_color_override("font_color", Estilo.TEXTO_CLARO)
-	if Juego.carrera.es_derbi(Juego.nombre_club, str(datos.rival)):
-		t[3].add_child(Estilo.chip("DERBI", Estilo.ROJO, 14, true))
-	var chip_reloj := Estilo.chip("0'", Estilo.VERDE, 18, true)
-	chip_reloj.custom_minimum_size = Vector2(76, 0)
-	_reloj = chip_reloj.get_child(0)
-	t[3].add_child(chip_reloj)
-	var cuerpo: VBoxContainer = t[1]
-	cuerpo.add_theme_constant_override("separation", 8)
-	var local: bool = datos.local
-	var club_a := Juego.nombre_club if local else str(datos.rival)
-	var club_b := str(datos.rival) if local else Juego.nombre_club
-	_goles_a = _renglon_club(cuerpo, club_a)
-	_goles_b = _renglon_club(cuerpo, club_b)
-	# Relato: las últimas jugadas, con el minuto en una pastilla de color.
-	var tr := Estilo.tarjeta(col, "RELATO", Callable(), true, Estilo.AZUL, 15)
+	_armar_marcador()
+	# Abajo: Simular | relato | Cambios.
+	var abajo := HBoxContainer.new()
+	abajo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	abajo.offset_top = -ALTO_ABAJO + 6.0
+	abajo.offset_bottom = -4.0
+	abajo.offset_left = 10.0
+	abajo.offset_right = -10.0
+	abajo.add_theme_constant_override("separation", 10)
+	add_child(abajo)
+	_boton_simular = Button.new()
+	_boton_simular.text = "Simular"
+	_boton_simular.custom_minimum_size = Vector2(150, 0)
+	_boton_simular.add_theme_font_size_override("font_size", 20)
+	_boton_simular.pressed.connect(_simular_resto)
+	abajo.add_child(_boton_simular)
+	var panel := PanelContainer.new()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var e := Estilo.caja(Color(Estilo.OSCURO, 0.85), 10)
+	e.content_margin_left = 10
+	e.content_margin_right = 10
+	e.content_margin_top = 3
+	e.content_margin_bottom = 3
+	panel.add_theme_stylebox_override("panel", e)
+	abajo.add_child(panel)
 	_scroll_relato = ScrollContainer.new()
-	_scroll_relato.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll_relato.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	tr[1].add_child(_scroll_relato)
+	_scroll_relato.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	panel.add_child(_scroll_relato)
 	_lista_relato = VBoxContainer.new()
 	_lista_relato.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lista_relato.add_theme_constant_override("separation", 6)
+	_lista_relato.alignment = BoxContainer.ALIGNMENT_END
+	_lista_relato.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lista_relato.add_theme_constant_override("separation", 0)
 	_scroll_relato.add_child(_lista_relato)
-	var botones := HBoxContainer.new()
-	botones.add_theme_constant_override("separation", 12)
-	col.add_child(botones)
 	_boton_pausa = Button.new()
-	_boton_pausa.text = "Pausa"
+	_boton_pausa.text = "Cambios"
 	_boton_pausa.icon = _icono_pausa()
-	_boton_pausa.custom_minimum_size = Vector2(160, 76)
-	_boton_pausa.add_theme_font_size_override("font_size", 24)
+	_boton_pausa.custom_minimum_size = Vector2(170, 0)
+	_boton_pausa.add_theme_font_size_override("font_size", 20)
 	_boton_pausa.pressed.connect(_pausar)
-	botones.add_child(_boton_pausa)
-	_boton_simular = Button.new()
-	_boton_simular.text = "Simular el resto"
-	_boton_simular.custom_minimum_size = Vector2(0, 76)
-	_boton_simular.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_boton_simular.pressed.connect(_simular_resto)
-	botones.add_child(_boton_simular)
+	abajo.add_child(_boton_pausa)
 	_boton_seguir = Button.new()
 	_boton_seguir.text = "Continuar"
 	_boton_seguir.theme_type_variation = &"BotonPrincipal"
-	_boton_seguir.custom_minimum_size = Vector2(0, 76)
-	_boton_seguir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boton_seguir.custom_minimum_size = Vector2(170, 0)
 	_boton_seguir.visible = false
 	_boton_seguir.pressed.connect(_continuar)
-	botones.add_child(_boton_seguir)
+	abajo.add_child(_boton_seguir)
+	for b in [_boton_simular, _boton_pausa, _boton_seguir]:
+		_boton_bajo(b)
 	_cancha.esperar()
+
+
+## Botón de la franja de abajo: el del tema pero con menos relleno arriba y
+## abajo, para que la cancha tenga más espacio.
+func _boton_bajo(b: Button) -> void:
+	for estado in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := b.get_theme_stylebox(estado)
+		if sb == null:
+			continue
+		sb = sb.duplicate()
+		sb.content_margin_top = 6
+		sb.content_margin_bottom = 6
+		sb.content_margin_left = 16
+		sb.content_margin_right = 16
+		b.add_theme_stylebox_override(estado, sb)
+
+
+## De qué lado se juega cada cosa: en el primer tiempo atacas hacia la
+## derecha (y defiendes tu arco de la izquierda); en el segundo, al revés.
+func _lados(primer_tiempo: bool) -> void:
+	_cancha.arco_derecha = primer_tiempo
+	_defensa.arco_derecha = not primer_tiempo
+	_cancha.queue_redraw()
+	_defensa.queue_redraw()
+
+
+## Marcador compacto arriba al centro: escudo, sigla y goles de cada club,
+## y el reloj (y la competición en chico).
+func _armar_marcador() -> void:
+	var arriba := CenterContainer.new()
+	arriba.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	arriba.offset_bottom = ALTO_MARCADOR
+	arriba.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(arriba)
+	var panel := PanelContainer.new()
+	var e := Estilo.caja(Color(Estilo.OSCURO, 0.92), 12)
+	e.content_margin_left = 12
+	e.content_margin_right = 12
+	e.content_margin_top = 2
+	e.content_margin_bottom = 2
+	e.border_width_bottom = 3
+	e.border_color = DORADO
+	panel.add_theme_stylebox_override("panel", e)
+	arriba.add_child(panel)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	panel.add_child(h)
+	var local: bool = datos.local
+	var club_a := Juego.nombre_club if local else str(datos.rival)
+	var club_b := str(datos.rival) if local else Juego.nombre_club
+	_goles_a = _lado_marcador(h, club_a, false)
+	var guion := Estilo.texto("-", 26, Estilo.TEXTO_CLARO, true)
+	guion.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(guion)
+	_goles_b = _lado_marcador(h, club_b, true)
+	var chip_reloj := Estilo.chip("0'", Estilo.VERDE, 18, true)
+	chip_reloj.custom_minimum_size = Vector2(70, 0)
+	chip_reloj.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_reloj = chip_reloj.get_child(0)
+	h.add_child(chip_reloj)
+	if Juego.carrera.es_derbi(Juego.nombre_club, str(datos.rival)):
+		var derbi := Estilo.chip("DERBI", Estilo.ROJO, 14, true)
+		derbi.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(derbi)
+	_info = Estilo.texto(str(datos.texto), 13, Estilo.TEXTO_CLARO)
+	_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_info.custom_minimum_size = Vector2(150, 0)
+	h.add_child(_info)
+
+
+## Un club en el marcador: [escudo SIGLA goles] (al revés el de la derecha).
+func _lado_marcador(padre: Control, club: String, derecha: bool) -> Label:
+	var escudo := Escudo.new()
+	escudo.configurar(Juego.datos_club(club))
+	escudo.custom_minimum_size = Vector2(28, 34)
+	escudo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sigla := Estilo.texto(_sigla(club), 20, DORADO if club == Juego.nombre_club else Color.WHITE, true)
+	sigla.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var colores := _colores(club)
+	var color: Color = colores[0] if colores[0].get_luminance() > 0.12 else colores[1]
+	var marca := ColorRect.new()
+	marca.color = color
+	marca.custom_minimum_size = Vector2(5, 26)
+	marca.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var goles := Estilo.texto("0", 28, Color.WHITE, true)
+	goles.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	goles.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	goles.custom_minimum_size = Vector2(24, 0)
+	var orden := [marca, escudo, sigla, goles] if not derecha else [goles, sigla, escudo, marca]
+	for n in orden:
+		padre.add_child(n)
+	return goles
+
+
+## Sigla de 3 letras del club (la del escudo si la tiene).
+func _sigla(club: String) -> String:
+	var c: Dictionary = Juego.datos_club(club)
+	if str(c.get("corto", "")) != "":
+		return str(c.corto)
+	return club.replace(" ", "").left(3).to_upper()
 
 
 ## Renglón del marcador: color del club, escudo, nombre y goles.
@@ -263,6 +351,7 @@ func _actualizar() -> void:
 	var reloj := "Final" if _estado == "final" else ("Desc." if _estado == "descanso" else "%d'" % mini(90, int(minuto)))
 	_reloj.text = reloj
 	_boton_pausa.disabled = _estado in ["final", "descanso", "pausa"]
+	_boton_pausa.visible = _estado != "final"
 
 
 ## Agrega una línea al relato. Si empieza con el minuto ("23'  ..."), el
@@ -276,13 +365,13 @@ func _contar(texto: String, color: Color = Estilo.AZUL) -> void:
 	var resto := texto
 	var corte := texto.find("'")
 	if corte > 0 and corte <= 3 and texto.left(corte).is_valid_int():
-		var ch := Estilo.chip(texto.left(corte + 1), color, 16, true)
-		ch.custom_minimum_size = Vector2(48, 0)
+		var ch := Estilo.chip(texto.left(corte + 1), color, 13, true)
+		ch.custom_minimum_size = Vector2(44, 0)
 		ch.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		h.add_child(ch)
 		resto = texto.substr(corte + 1).strip_edges()
-	var l := Estilo.texto(resto, 19, Estilo.TEXTO_CLARO)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var l := Estilo.texto(resto, 16, Estilo.TEXTO_CLARO)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(l)
 	_lista_relato.add_child(h)
@@ -615,8 +704,10 @@ func _segundo_tiempo() -> void:
 	eventos.sort_custom(func(a, b): return a.min < b.min)
 	_prob_gol = clampf(xg / maxf(1.0, n), 0.05, 0.9)
 	jugaste = true
+	_lados(false)
 	_panel_descanso.queue_free()
 	_contar("46'  " + (" ".join(relato) if not relato.is_empty() else "Empieza el segundo tiempo."))
+	_contar("Cambio de lado: ahora atacas hacia la izquierda.")
 	_estado = "corriendo"
 	minuto = 45.5
 	_pausa = 0.8
