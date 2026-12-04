@@ -47,8 +47,10 @@ func _draw() -> void:
 		Vector2(w - 4, h * 0.30), Vector2(4, h * 0.48)])
 	draw_colored_polygon(franja, color2)
 	# Siglas en el centro, con el color que más contraste
+	if h < 40:
+		return
 	var fuente := get_theme_default_font()
-	var tam := 22
+	var tam := int(clampf(h * 0.22, 8.0, 22.0))
 	var texto_color := Color.BLACK if color1.get_luminance() > 0.6 else Color.WHITE
 	var ancho_texto := fuente.get_string_size(siglas, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	draw_string(fuente, Vector2((w - ancho_texto) / 2.0, h * 0.72), siglas,
