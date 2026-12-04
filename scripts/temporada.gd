@@ -49,6 +49,9 @@ var movimientos: Array = []
 # --- No se guarda ---
 ## Avisos para tu club (sorteos, partidos aplazados, eliminaciones).
 var avisos: Array = []
+## Sorteos de copa de tu club (se muestran en una ventana, no en el texto):
+## {comp, ronda, rival, donde, fecha}
+var sorteos: Array = []
 ## Tu partido de la última fecha jugada (para mostrarlo).
 var ultimo_partido: Dictionary = {}
 
@@ -108,6 +111,7 @@ func empezar() -> void:
 	partidos_club = {}
 	indice = 0
 	avisos = []
+	sorteos = []
 	ultimo_partido = {}
 	for id in ligas_jugadas():
 		ligas[id] = _nueva_liga(id)
@@ -262,6 +266,7 @@ func _orden_evento(e: Array) -> int:
 ## temporada). Devuelve tu partido (vacío si no jugaste).
 func avanzar() -> Dictionary:
 	avisos = []
+	sorteos = []
 	ultimo_partido = {}
 	while not terminada():
 		jugar_fecha()
@@ -599,8 +604,8 @@ func _avisar_sorteo(comp: String) -> void:
 		if J.nombre_club in ll:
 			var rival: String = ll[1] if ll[0] == J.nombre_club else ll[0]
 			var donde := "en cancha neutral" if ronda.get("neutral", false) else ("de local" if ll[0] == J.nombre_club else "de visita")
-			avisos.append("Sorteo de la %s (%s): te tocó %s %s el %s." % [nombre_comp(comp), ronda.nombre, rival, donde,
-				C.texto(_d(ronda.fecha), false)])
+			sorteos.append({"comp": nombre_comp(comp), "ronda": str(ronda.nombre), "rival": rival,
+				"donde": donde, "fecha": C.texto(_d(ronda.fecha), false)})
 
 
 func _jugar_ronda_copa(comp: String, r: int, pierna: int, dia: int) -> void:
@@ -762,7 +767,12 @@ func _empezar_champions() -> void:
 	for c in equipos:
 		_premio(c, "champions", int(C.CHAMPIONS.premio_participar), false)
 	if equipos.has(J.nombre_club):
-		avisos.append("¡Juegas la Liga de Campeones! Ya se sortearon tus 8 rivales de la fase de liga.")
+		var rivales := []
+		for jornada in champions.jornadas:
+			for p in jornada:
+				if J.nombre_club in p:
+					rivales.append(p[1] if p[0] == J.nombre_club else p[0])
+		sorteos.append({"comp": "Liga de Campeones", "ronda": "Fase de liga", "rivales": rivales})
 
 
 ## Sorteo de la fase de liga: 8 jornadas en que todos juegan una vez.

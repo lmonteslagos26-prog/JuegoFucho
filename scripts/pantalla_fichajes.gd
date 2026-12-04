@@ -182,7 +182,7 @@ func _mostrar_buscar(lista: VBoxContainer, libres: bool) -> void:
 		con_valor.append([j, v])
 	match orden:
 		"Potencial":
-			con_valor.sort_custom(func(a, b): return a[0].potencial > b[0].potencial)
+			con_valor.sort_custom(func(a, b): return _pot_medio(a[0]) > _pot_medio(b[0]))
 		"Barato":
 			con_valor.sort_custom(func(a, b): return a[1] < b[1])
 		_:
@@ -190,11 +190,11 @@ func _mostrar_buscar(lista: VBoxContainer, libres: bool) -> void:
 	if con_valor.is_empty():
 		_texto(lista, "No hay jugadores con esos filtros.", 22)
 		return
-	var anchos := [58, 0, 70, 40, 46, 46, 92]
+	var anchos := [58, 0, 70, 40, 46, 72, 92]
 	lista.add_child(hub._fila(["POS", "JUGADOR", "CLUB", "ED", "MED", "POT", "VALOR"], anchos, true, 18))
 	for par in con_valor.slice(0, 60):
 		var j: Dictionary = par[0]
-		lista.add_child(_fila_boton([j.puesto, j.nombre, _corto(j.club), j.edad, j.media, j.potencial,
+		lista.add_child(_fila_boton([j.puesto, j.nombre, _corto(j.club), j.edad, j.media, Juego.texto_potencial(j),
 			Juego.dinero_corto(par[1]).replace("$ ", "")], anchos, _carta_mercado.bind(j)))
 	if con_valor.size() > 60:
 		_texto(lista, "Se muestran los 60 primeros: usa los filtros para ver otros.", 18, GRIS)
@@ -538,7 +538,7 @@ func _dibujar() -> void:
 		_:
 			titulo = "Contrato para %s" % j.nombre
 	_texto(col, titulo, 32)
-	_texto(col, "%s · %d años · media %d · potencial %d" % [j.puesto, j.edad, j.media, j.potencial], 22, GRIS)
+	_texto(col, "%s · %d años · media %d · potencial %s" % [j.puesto, j.edad, j.media, Juego.texto_potencial(j)], 22, GRIS)
 	if es_traspaso:
 		_texto(col, "Valor de mercado: %s  ·  Tu presupuesto: %s" % [Juego.dinero_corto(m.valor(j)),
 			Juego.dinero_corto(Juego.dinero)], 21)
@@ -632,3 +632,9 @@ func _enviar() -> void:
 	if r2.resultado == "acepta" or r2.resultado == "no":
 		_dlg_terminado = true
 	_dibujar()
+
+
+## Para ordenar por potencial: el medio del rango que ves (no el de verdad).
+func _pot_medio(j: Dictionary) -> float:
+	var r: Array = Juego.rango_potencial(j)
+	return (float(r[0]) + float(r[1])) / 2.0

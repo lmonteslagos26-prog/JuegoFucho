@@ -17,6 +17,7 @@ const Bandera = preload("res://scripts/bandera.gd")
 const Paises = preload("res://datos/paises.gd")
 const Cal = preload("res://datos/calendario.gd")
 const IconoTrofeo = preload("res://scripts/icono_trofeo.gd")
+const Escudo = preload("res://scripts/escudo.gd")
 const EstanteTrofeos = preload("res://scripts/estante_trofeos.gd")
 const PantallaPartido = preload("res://scripts/partido.gd")
 const PantallaNotas = preload("res://scripts/notas_partido.gd")
@@ -436,7 +437,7 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 	var etiqueta_club := _etiqueta(club_texto, 24, DORADO)
 	etiqueta_club.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.add_child(etiqueta_club)
-	info.add_child(_etiqueta("%d años  ·  Potencial %d" % [j.edad, j.potencial], 24, Color.WHITE))
+	info.add_child(_etiqueta("%d años  ·  Potencial %s" % [j.edad, Juego.texto_potencial(j)], 24, Color.WHITE))
 	var pais := HBoxContainer.new()
 	pais.add_theme_constant_override("separation", 10)
 	var bandera := Bandera.new()
@@ -865,6 +866,10 @@ func _jugar_y_mostrar() -> void:
 	# Despedido: la pantalla de ofertas queda debajo de las notas del partido.
 	if Juego.carrera.despedido:
 		PantallaCarrera.ofertas(self, _volver_al_hub)
+	# Sorteos de copa: una ventana cada uno (quedan debajo de las notas).
+	var sorteos: Array = r.get("sorteos", [])
+	for i in range(sorteos.size() - 1, -1, -1):
+		_ventana_sorteo(sorteos[i])
 	# Las notas de los jugadores de los dos equipos.
 	if not r.descanso and not r.get("notas_local", []).is_empty():
 		var notas := PantallaNotas.new()
@@ -887,3 +892,63 @@ func _texto_atributos(j: Dictionary) -> String:
 			return "En el partido: PAS y REG crean ocasiones (y asistencias); DEF y FIS recuperan balones; TIR da goles."
 		_:
 			return "En el partido: TIR decide cuántos goles marca; REG y RIT crean ocasiones; FIS gana duelos."
+
+
+## Ventana del sorteo de una copa: "Te tocó X en la Y" con el escudo del
+## rival, la ronda, dónde y cuándo se juega. En la Champions, tus 8 rivales.
+func _ventana_sorteo(d: Dictionary) -> void:
+	var fondo := ColorRect.new()
+	fondo.color = Color(0, 0, 0, 0.72)
+	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fondo.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(fondo)
+	var centro := CenterContainer.new()
+	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fondo.add_child(centro)
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"Tarjeta"
+	panel.custom_minimum_size = Vector2(minf(560.0, get_viewport_rect().size.x - 48.0), 0)
+	centro.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(col)
+	var titulo := _etiqueta("SORTEO  ·  %s" % str(d.comp).to_upper(), 22, DORADO)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(titulo)
+	if d.has("rivales"):
+		var t := _etiqueta("¡Juegas la Liga de Campeones!\nTus rivales en la fase de liga:", 26, Color.WHITE)
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(t)
+		var rejilla := GridContainer.new()
+		rejilla.columns = 2
+		rejilla.add_theme_constant_override("h_separation", 20)
+		col.add_child(rejilla)
+		for rival in d.rivales:
+			var l := _etiqueta(str(rival), 22, Color(0.85, 0.88, 0.92))
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			rejilla.add_child(l)
+	else:
+		var escudo := Escudo.new()
+		escudo.configurar(Juego.datos_club(str(d.rival)))
+		if Juego.datos_club(str(d.rival)).is_empty():
+			escudo.siglas = str(d.rival).left(3).to_upper()
+		escudo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(escudo)
+		var t := _etiqueta("Te tocó %s" % d.rival, 32, Color.WHITE)
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(t)
+		var sub := _etiqueta("en la %s (%s)\n%s · %s" % [d.comp, d.ronda, str(d.donde).left(1).to_upper() + str(d.donde).substr(1), d.fecha], 22, Color(0.8, 0.83, 0.88))
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(sub)
+	var ok := Button.new()
+	ok.text = "Continuar"
+	ok.theme_type_variation = &"BotonPrincipal"
+	ok.custom_minimum_size = Vector2(0, 76)
+	ok.pressed.connect(fondo.queue_free)
+	col.add_child(ok)

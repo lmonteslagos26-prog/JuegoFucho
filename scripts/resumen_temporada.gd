@@ -115,8 +115,8 @@ func _armar(r: Dictionary) -> void:
 			_texto(tarjeta, "Se va libre: %s (%s, %d años, media %d). No le renovaste." % [
 				e.nombre, e.pos, int(e.edad), int(e.media)], 20, ROJO)
 		for e in r.get("vuelven", []):
-			_texto(tarjeta, "Vuelve de su cesión en %s: %s (media %d, potencial %d)" % [
-				e.desde, e.nombre, int(e.media), int(e.potencial)], 20, VERDE)
+			_texto(tarjeta, "Vuelve de su cesión en %s: %s (media %d)" % [
+				e.desde, e.nombre, int(e.media)], 20, VERDE)
 
 	# Mercado de la temporada
 	if not r.get("tus_fichajes", []).is_empty() or not r.get("tus_ventas", []).is_empty():
@@ -185,23 +185,26 @@ func _armar(r: Dictionary) -> void:
 		for e in evolucion:
 			var dm := int(e.media) - int(e.media_antes)
 			var dp := int(e.potencial) - int(e.potencial_antes)
-			var linea := "%s (%s, %d años)  ·  media %d » %d  ·  potencial %d » %d" % [
-				e.nombre, e.pos, int(e.edad), int(e.media_antes), int(e.media),
-				int(e.potencial_antes), int(e.potencial)]
+			var linea := "%s (%s, %d años)  ·  media %d » %d" % [
+				e.nombre, e.pos, int(e.edad), int(e.media_antes), int(e.media)]
+			if dp != 0:
+				linea += "  ·  su potencial %s" % ("sube" if dp > 0 else "baja")
 			_texto(tarjeta, linea, 20, VERDE if dm + dp > 0 else (ROJO if dm + dp < 0 else Color.WHITE))
 	if not r.get("revelaciones", []).is_empty():
 		tarjeta = _tarjeta(c, "REVELACIONES DE LA LIGA (POTENCIAL)")
 		for e in r.revelaciones:
-			_texto(tarjeta, "%s (%s, %d años)  ·  potencial %d » %d" % [e.nombre, e.club, int(e.edad),
-				int(e.potencial_antes), int(e.potencial)], 20,
+			_texto(tarjeta, "%s (%s, %d años)  ·  su potencial sube" % [e.nombre, e.club, int(e.edad)], 20,
 				DORADO if e.club == Juego.nombre_club else Color.WHITE)
 	if not r.get("retiros", []).is_empty() or not r.get("canteranos", []).is_empty():
 		tarjeta = _tarjeta(c, "RETIROS Y CANTERA")
 		for e in r.get("retiros", []):
 			_texto(tarjeta, "Se retira: %s (%s, %d años, media %d)" % [e.nombre, e.pos, int(e.edad), int(e.media)], 20)
 		for e in r.get("canteranos", []):
-			_texto(tarjeta, "Sube de la cantera: %s (%s, %d años)  ·  media %d, potencial %d" % [
-				e.nombre, e.pos, int(e.edad), int(e.media), int(e.potencial)], 20, VERDE)
+			var pot := "%d" % int(e.potencial)
+			if e.has("id") and Juego.jugadores.has(str(e.id)):
+				pot = Juego.texto_potencial(Juego.jugadores[str(e.id)])
+			_texto(tarjeta, "Sube de la cantera: %s (%s, %d años)  ·  media %d, potencial %s" % [
+				e.nombre, e.pos, int(e.edad), int(e.media), pot], 20, VERDE)
 
 	# Palmarés de toda la carrera
 	if not Juego.palmares.is_empty():
