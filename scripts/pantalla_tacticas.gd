@@ -4,6 +4,7 @@ extends RefCounted
 ## esfuerzo (cada toque pasa a la opción siguiente) y el banco de suplentes.
 ## Lo que pasa en el partido está en scripts/tacticas.gd.
 
+const Estilo = preload("res://scripts/estilo.gd")
 const Ficha = preload("res://scripts/ficha_tactica.gd")
 const Cancha = preload("res://scripts/cancha_tactica.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
@@ -67,10 +68,11 @@ func mostrar(pagina: Control) -> void:
 	filas.add_child(cancha)
 
 	# Derecha: opciones y suplentes
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
-	filas.add_child(col)
+	var derecha := VBoxContainer.new()
+	derecha.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	derecha.add_theme_constant_override("separation", 8)
+	filas.add_child(derecha)
+	var col: VBoxContainer = Estilo.tarjeta(derecha, "TÁCTICA")[1]
 
 	# Formación y 11 automático
 	var fila := HBoxContainer.new()
@@ -130,14 +132,19 @@ func mostrar(pagina: Control) -> void:
 			lesionados += 1
 		elif tt.energia(j) < 70.0:
 			cansados += 1
-	var info := "Media del 11: %d" % roundi(tt.media_tu_once())
+	var avisos := HFlowContainer.new()
+	avisos.add_theme_constant_override("h_separation", 6)
+	avisos.add_theme_constant_override("v_separation", 4)
+	var media := roundi(tt.media_tu_once())
+	avisos.add_child(Estilo.chip("MEDIA DEL 11:  %d" % media, Estilo.color_media(media), 15))
 	if lesionados > 0:
-		info += "\n¡Ojo! %d lesionado%s en el 11" % [lesionados, "" if lesionados == 1 else "s"]
+		avisos.add_child(Estilo.chip("%d LESIONADO%s" % [lesionados, "" if lesionados == 1 else "S"], Estilo.ROJO, 15, true))
 	if cansados > 0:
-		info += "\n¡Ojo! %d con poca energía" % cansados
-	col.add_child(_texto(info, 16, GRIS))
+		avisos.add_child(Estilo.chip("%d CON POCA ENERGÍA" % cansados, Estilo.AMARILLO, 15, true))
+	col.add_child(avisos)
 
-	col.add_child(_titulo("SUPLENTES"))
+	col = Estilo.tarjeta(derecha, "SUPLENTES", Callable(), true, Estilo.AZUL)[1]
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var banco = Banco.new()
 	banco.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for j in tt.tus_suplentes():
@@ -191,7 +198,9 @@ func _boton_ciclico(nombre: String, valor: String, ayuda: String, siguiente: Cal
 	var caja := VBoxContainer.new()
 	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	caja.add_theme_constant_override("separation", 2)
-	var t := _texto(nombre, 14, DORADO)
+	var t := _texto(nombre, 14, Estilo.TEXTO_CLARO)
+	t.theme_type_variation = &"TextoTitulo"
+	t.add_theme_font_size_override("font_size", 13)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caja.add_child(t)
 	var b := Button.new()

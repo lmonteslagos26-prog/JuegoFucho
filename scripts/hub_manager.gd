@@ -23,6 +23,7 @@ const PantallaPartido = preload("res://scripts/partido.gd")
 const PantallaNotas = preload("res://scripts/notas_partido.gd")
 const PantallaCarrera = preload("res://scripts/pantalla_carrera.gd")
 const IconoManager = preload("res://scripts/icono_manager.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -43,6 +44,8 @@ func _ready() -> void:
 	for boton in %BotonesNav.get_children():
 		boton.pressed.connect(_al_elegir_seccion.bind(String(boton.name)))
 	_crear_boton_trofeos()
+	%TituloSeccion.get_parent().add_child(Estilo.marca(VERDE_UI, 40))
+	%TituloSeccion.get_parent().move_child(%TituloSeccion.get_parent().get_child(-1), 0)
 	_actualizar_datos()
 	_al_elegir_seccion("Inicio")
 	if Juego.carrera.despedido:
@@ -94,14 +97,12 @@ func _actualizar_datos() -> void:
 ## una franja de título arriba y un panel de contraste debajo para que el
 ## texto resalte. La última tarjeta de cada columna se estira para que las
 ## tres columnas terminen a la misma altura.
-const VERDE_UI := Color(0.18, 0.8, 0.443)
-const ROJO_UI := Color(0.94, 0.36, 0.33)
-const AZUL_UI := Color(0.35, 0.64, 0.98)
-const AMARILLO_UI := Color(0.98, 0.8, 0.25)
-const GRIS_UI := Color(0.62, 0.68, 0.76)
-const TEXTO_CLARO := Color(0.86, 0.9, 0.95)
-const FONDO_TARJETA := Color(0.102, 0.165, 0.259)
-const FONDO_FRANJA := Color(0.149, 0.235, 0.361)
+const VERDE_UI := Estilo.VERDE
+const ROJO_UI := Estilo.ROJO
+const AZUL_UI := Estilo.AZUL
+const AMARILLO_UI := Estilo.AMARILLO
+const GRIS_UI := Estilo.GRIS
+const TEXTO_CLARO := Estilo.TEXTO_CLARO
 const COMP_CORTO := {"fa_cup": ["Copa FA", Color(0.94, 0.42, 0.38)], "copa_liga": ["Copa Liga", Color(0.35, 0.64, 0.98)],
 	"champions": ["Campeones", Color(0.68, 0.55, 1.0)]}
 
@@ -146,87 +147,21 @@ class Estrellas extends Control:
 
 
 static func _estilo_caja(color: Color, radio: int, arriba := true, abajo := true) -> StyleBoxFlat:
-	var e := StyleBoxFlat.new()
-	e.bg_color = color
-	e.corner_radius_top_left = radio if arriba else 0
-	e.corner_radius_top_right = radio if arriba else 0
-	e.corner_radius_bottom_left = radio if abajo else 0
-	e.corner_radius_bottom_right = radio if abajo else 0
-	return e
+	return Estilo.caja(color, radio, arriba, abajo)
 
 
 func _texto(texto: String, tam: int, color: Color = Color.WHITE, negrita := false) -> Label:
-	var l := Label.new()
-	l.text = texto
-	l.add_theme_font_size_override("font_size", tam)
-	l.add_theme_color_override("font_color", color)
-	if negrita:
-		l.theme_type_variation = &"TextoTitulo"
-		l.add_theme_font_size_override("font_size", tam)
-	return l
+	return Estilo.texto(texto, tam, color, negrita)
 
 
 ## Una pastilla de color con texto (L/V, competición, DEF 78...).
 func _chip(texto: String, color: Color, tam: int = 15, relleno := false) -> PanelContainer:
-	var p := PanelContainer.new()
-	var e := _estilo_caja(color if relleno else Color(color, 0.18), 6)
-	e.content_margin_left = 7
-	e.content_margin_right = 7
-	e.content_margin_top = 1
-	e.content_margin_bottom = 1
-	p.add_theme_stylebox_override("panel", e)
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := _texto(texto, tam, Color(0.05, 0.08, 0.12) if relleno else color, true)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	p.add_child(l)
-	return p
+	return Estilo.chip(texto, color, tam, relleno)
 
 
-## Tarjeta con franja de título. Si "al_tocar" es válido, la franja lleva
-## "»" y tocarla abre esa sección. Devuelve [tarjeta, cuerpo, etiqueta].
+## Tarjeta con franja de título (ver scripts/estilo.gd). Devuelve [tarjeta, cuerpo, etiqueta].
 func _tarjeta_inicio(padre: Control, titulo: String, al_tocar: Callable = Callable(), estirar := false) -> Array:
-	var tarjeta := VBoxContainer.new()
-	tarjeta.add_theme_constant_override("separation", 0)
-	if estirar:
-		tarjeta.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	padre.add_child(tarjeta)
-	var franja := PanelContainer.new()
-	var ef := _estilo_caja(FONDO_FRANJA, 12, true, false)
-	ef.content_margin_left = 14
-	ef.content_margin_right = 12
-	ef.content_margin_top = 5
-	ef.content_margin_bottom = 5
-	ef.border_width_bottom = 2
-	ef.border_color = Color(VERDE_UI, 0.55)
-	franja.add_theme_stylebox_override("panel", ef)
-	tarjeta.add_child(franja)
-	var fila := HBoxContainer.new()
-	franja.add_child(fila)
-	var etiqueta := _texto(titulo, 17, Color.WHITE, true)
-	etiqueta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	etiqueta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	fila.add_child(etiqueta)
-	if al_tocar.is_valid():
-		fila.add_child(_texto("»", 18, VERDE_UI, true))
-		franja.mouse_filter = Control.MOUSE_FILTER_STOP
-		franja.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		franja.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
-				al_tocar.call())
-	var cuerpo_panel := PanelContainer.new()
-	var ec := _estilo_caja(FONDO_TARJETA, 12, false, true)
-	ec.content_margin_left = 14
-	ec.content_margin_right = 14
-	ec.content_margin_top = 9
-	ec.content_margin_bottom = 9
-	cuerpo_panel.add_theme_stylebox_override("panel", ec)
-	cuerpo_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cuerpo_panel.clip_contents = true
-	tarjeta.add_child(cuerpo_panel)
-	var cuerpo := VBoxContainer.new()
-	cuerpo.add_theme_constant_override("separation", 6)
-	cuerpo_panel.add_child(cuerpo)
-	return [tarjeta, cuerpo, etiqueta]
+	return Estilo.tarjeta(padre, titulo, al_tocar, estirar)
 
 
 var _por_nombrar: Array = []
@@ -595,51 +530,26 @@ func _volver_al_hub() -> void:
 ## mánager"; abajo, un mueble con un estante por competición ganada y una
 ## copa dibujada por cada título.
 func _abrir_vitrina(tipo: String = "club") -> void:
-	var pantalla := ColorRect.new()
-	pantalla.name = "Vitrina"
-	pantalla.color = Color(0.059, 0.106, 0.176)
-	pantalla.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(pantalla)
-	var margen := MarginContainer.new()
-	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for lado in ["margin_left", "margin_right"]:
-		margen.add_theme_constant_override(lado, 40)
-	margen.add_theme_constant_override("margin_top", 20)
-	margen.add_theme_constant_override("margin_bottom", 24)
-	pantalla.add_child(margen)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 16)
-	margen.add_child(col)
-
-	var arriba := HBoxContainer.new()
-	arriba.add_theme_constant_override("separation", 16)
-	col.add_child(arriba)
-	var volver := Button.new()
-	volver.text = "◀ Volver"
-	volver.custom_minimum_size = Vector2(150, 64)
-	volver.pressed.connect(pantalla.queue_free)
-	arriba.add_child(volver)
-	var titulo := _etiqueta("Vitrina de trofeos", 34, DORADO)
-	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	arriba.add_child(titulo)
+	var armado := Estilo.pantalla(self, "Vitrina de trofeos", Callable(), "Vitrina")
+	var pantalla: Control = armado[0]
+	var col: VBoxContainer = armado[1]
+	var arriba: HBoxContainer = armado[2]
 
 	var es_club := tipo == "club"
 	var opciones := HBoxContainer.new()
 	opciones.add_theme_constant_override("separation", 10)
-	col.add_child(opciones)
+	opciones.custom_minimum_size = Vector2(620, 0)
+	arriba.add_child(opciones)
 	for op in [["club", "Trofeos del club"], ["manager", "Trofeos como mánager"]]:
 		var b := Button.new()
 		b.text = op[1]
 		b.toggle_mode = true
 		b.button_pressed = op[0] == tipo
-		b.custom_minimum_size = Vector2(0, 68)
+		b.custom_minimum_size = Vector2(0, 60)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 24)
-		if op[0] == tipo:
-			b.add_theme_color_override("font_color", DORADO)
-			b.add_theme_color_override("font_pressed_color", DORADO)
-		else:
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.add_theme_font_size_override("font_size", 22)
+		if op[0] != tipo:
 			b.pressed.connect(func() -> void:
 				pantalla.queue_free()
 				_abrir_vitrina(op[0]))
@@ -650,10 +560,9 @@ func _abrir_vitrina(tipo: String = "club") -> void:
 	var total := 0
 	for t in lista:
 		total += int(t[1])
-	var dueno := _etiqueta("%s  ·  %d título%s" % [Juego.nombre_club if es_club else "Tú como mánager",
-		total, "" if total == 1 else "s"], 24, Color.WHITE)
-	dueno.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	dueno.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var dueno := Estilo.chip("%s  ·  %d título%s" % [Juego.nombre_club if es_club else "Tú como mánager",
+		total, "" if total == 1 else "s"], DORADO, 22)
+	dueno.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(dueno)
 
 	# El mueble: marco de madera y fondo de vidrio.
@@ -682,18 +591,21 @@ func _abrir_vitrina(tipo: String = "club") -> void:
 		vacia.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		estantes.add_child(vacia)
 		return
-	# Siempre al menos 5 estantes: los que sobran quedan vacíos, como un mueble real.
-	for i in range(lista.size(), 5):
+	# Siempre al menos 3 estantes: los que sobran quedan vacíos, como un mueble
+	# real. Cada estante tiene su alto fijo: si son muchos, la vitrina se
+	# desplaza (nunca se corta).
+	for i in range(lista.size(), 3):
 		lista.append(["", 0, "", []])
 	for t in lista:
 		var nombre := _etiqueta("%s  ×%d" % [t[0], t[1]] if int(t[1]) > 0 else " ", 22, DORADO)
+		nombre.theme_type_variation = &"TextoTitulo"
+		nombre.add_theme_font_size_override("font_size", 22)
 		estantes.add_child(nombre)
 		var estante := EstanteTrofeos.new()
 		estante.comp = str(t[2])
 		estante.cantidad = int(t[1])
 		estante.etiquetas = t[3]
-		estante.custom_minimum_size = Vector2(0, 70)
-		estante.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		estante.custom_minimum_size = Vector2(0, 120)
 		estantes.add_child(estante)
 
 
@@ -783,21 +695,17 @@ func _mostrar_plantilla() -> void:
 ## Carta del jugador, estilo cromo: media, puesto, atributos y su temporada.
 ## "acciones" (opcional) agrega botones: se llama con (columna, cerrar).
 func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
-	var fondo := ColorRect.new()
-	fondo.color = Color(0, 0, 0, 0.75)
-	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(fondo)
-	var centro := CenterContainer.new()
-	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fondo.add_child(centro)
+	var capa := Estilo.capa(self, 0.75)
+	var fondo: ColorRect = capa[0]
+	var centro: CenterContainer = capa[1]
 
 	var carta := PanelContainer.new()
 	carta.custom_minimum_size = Vector2(1000, 0)
 	var estilo := StyleBoxFlat.new()
 	var color_carta := Color("#C9A227") if j.media >= 80 else (Color("#A8B0B8") if j.media >= 70 else Color("#A0673A"))
-	estilo.bg_color = color_carta.darkened(0.55)
+	estilo.bg_color = Estilo.FONDO_TARJETA.lerp(color_carta, 0.12)
 	estilo.border_color = color_carta
-	estilo.set_border_width_all(6)
+	estilo.set_border_width_all(5)
 	estilo.set_corner_radius_all(28)
 	estilo.content_margin_left = 34
 	estilo.content_margin_right = 34
@@ -864,7 +772,7 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 		var valor: int = j.atributos[i]
 		var fila := HBoxContainer.new()
 		fila.add_theme_constant_override("separation", 14)
-		var color_valor := Color("#2ECC71") if valor >= 80 else (Color("#F1C40F") if valor >= 65 else Color("#E67E22"))
+		var color_valor := Estilo.color_media(valor)
 		fila.add_child(_etiqueta(str(valor), 40, color_valor))
 		fila.add_child(_etiqueta(nombres[i], 32, Color.WHITE))
 		rejilla.add_child(fila)
@@ -913,6 +821,7 @@ func _mostrar_carta(j: Dictionary, acciones: Callable = Callable()) -> void:
 
 	var cerrar := Button.new()
 	cerrar.text = "Cerrar"
+	cerrar.theme_type_variation = &"BotonPrincipal"
 	cerrar.custom_minimum_size = Vector2(0, 80)
 	cerrar.pressed.connect(fondo.queue_free)
 	col.add_child(cerrar)
@@ -957,7 +866,9 @@ func _mostrar_tabla() -> void:
 	var es_copa: bool = comp in ["fa_cup", "copa_liga", "champions"]
 	if not Juego.temp.ligas.has(comp) and not es_copa:
 		comp = Juego.liga_id
-	%ListaSeccion.add_child(_selector_comp(comp))
+	var arriba := HBoxContainer.new()
+	arriba.add_theme_constant_override("separation", 16)
+	%ListaSeccion.add_child(arriba)
 	var vistas := [["Tabla", "Tabla"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"], ["Mejores", "Mejores"]]
 	if comp == "champions":
 		vistas = [["Tabla", "Fase de liga"], ["Rondas", "Eliminatorias"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"]]
@@ -965,7 +876,10 @@ func _mostrar_tabla() -> void:
 		vistas = [["Rondas", "Rondas"], ["Goleadores", "Goleadores"], ["Asistencias", "Asistencias"]]
 	if not vistas.any(func(v): return v[0] == _vista_tabla):
 		_vista_tabla = vistas[0][0]
-	%ListaSeccion.add_child(_botonera(vistas, _vista_tabla, _cambiar_vista_tabla))
+	var botones := _botonera(vistas, _vista_tabla, _cambiar_vista_tabla)
+	botones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(botones)
+	arriba.add_child(_selector_comp(comp))
 	if es_copa:
 		var estado: String = Juego.temp.estado_copas().get(comp, "Tu club no juega esta copa.")
 		%TextoSeccion.text = "%s  ·  %s" % [Juego.temp.nombre_comp(comp), estado]
@@ -1086,6 +1000,47 @@ func _color_zona(comp: String, pos: int, total: int) -> Color:
 	return Color(0, 0, 0, 0)
 
 
+## Lista dentro de una tarjeta: la cabecera de columnas va en la franja.
+## Las filas se agregan con _poner().
+var _cuerpo_lista: VBoxContainer
+var _n_filas := 0
+
+
+func _abrir_lista(cabecera: Array, anchos: Array, titulo := "", acento: Color = VERDE_UI) -> VBoxContainer:
+	var t := Estilo.tarjeta(%ListaSeccion, titulo, Callable(), false, acento)
+	if not cabecera.is_empty():
+		Estilo.cabecera_en_franja(t, cabecera, anchos)
+	_cuerpo_lista = t[1]
+	_cuerpo_lista.add_theme_constant_override("separation", 2)
+	_n_filas = 0
+	return _cuerpo_lista
+
+
+func _poner(fila: HBoxContainer, resaltar := false) -> void:
+	_n_filas += 1
+	_cuerpo_lista.add_child(Estilo.fila(fila, _n_filas, resaltar, Callable(), 34))
+
+
+## Pinta el puesto (columna 0) con el color de su línea y la media en su color.
+func colorear_fila(fila: HBoxContainer, col_media := -1) -> void:
+	var l0: Label = fila.get_child(0)
+	if Estilo.COLOR_PUESTO.has(Estilo.grupo_puesto(l0.text)) and l0.text.length() <= 3 and l0.text != "#":
+		l0.add_theme_color_override("font_color", Estilo.COLOR_PUESTO[Estilo.grupo_puesto(l0.text)])
+		l0.theme_type_variation = &"TextoTitulo"
+	if col_media >= 0 and col_media < fila.get_child_count():
+		var lm: Label = fila.get_child(col_media)
+		lm.add_theme_color_override("font_color", Estilo.color_media(float(lm.text)))
+		lm.theme_type_variation = &"TextoTitulo"
+
+
+func _escudo_chico(club: String) -> Control:
+	var escudo := Escudo.new()
+	escudo.configurar(Juego.datos_club(club))
+	escudo.custom_minimum_size = Vector2(20, 24)
+	escudo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return escudo
+
+
 func _fila_tabla(pos: int, f: Dictionary, comp: String, total: int) -> HBoxContainer:
 	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
 	var dg: int = f.gf - f.gc
@@ -1093,16 +1048,32 @@ func _fila_tabla(pos: int, f: Dictionary, comp: String, total: int) -> HBoxConta
 		anchos, f.nombre == Juego.nombre_club, 20)
 	var color := _color_zona(comp, pos, total)
 	if color.a > 0:
-		fila.get_child(0).add_theme_color_override("font_color", color)
+		var viejo := fila.get_child(0)
+		fila.remove_child(viejo)
+		viejo.queue_free()
+		var ch := Estilo.chip(str(pos), color, 16, true)
+		ch.custom_minimum_size = Vector2(36, 0)
+		var envoltura := CenterContainer.new()
+		envoltura.custom_minimum_size = Vector2(44, 0)
+		envoltura.add_child(ch)
+		fila.add_child(envoltura)
+		fila.move_child(envoltura, 0)
+	fila.add_child(_escudo_chico(str(f.nombre)))
+	fila.move_child(fila.get_child(-1), 1)
+	var pts: Label = fila.get_child(-1)
+	pts.theme_type_variation = &"TextoTitulo"
+	var l_dg: Label = fila.get_child(-2)
+	if dg != 0 and f.nombre != Juego.nombre_club:
+		l_dg.add_theme_color_override("font_color", Color(VERDE_UI, 0.9) if dg > 0 else Color(ROJO_UI, 0.9))
 	return fila
 
 
 func _mostrar_posiciones(comp: String) -> void:
-	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
-	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
+	var anchos := [44, 26, 0, 44, 44, 44, 44, 60, 60]
+	_abrir_lista(["#", "", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos)
 	var filas: Array = Juego.tabla_ordenada(comp)
 	for i in filas.size():
-		%ListaSeccion.add_child(_fila_tabla(i + 1, filas[i], comp, filas.size()))
+		_poner(_fila_tabla(i + 1, filas[i], comp, filas.size()), filas[i].nombre == Juego.nombre_club)
 	var nota := ""
 	match comp:
 		"premier":
@@ -1117,7 +1088,7 @@ func _mostrar_posiciones(comp: String) -> void:
 	elif not po.is_empty() and not po.get("llaves", []).is_empty():
 		nota += "\nPlay-off: " + ", ".join(po.llaves.map(func(ll): return "%s vs %s" % [ll[0], ll[1]]))
 	if nota != "":
-		%ListaSeccion.add_child(_etiqueta(nota, 18, Color(0.8, 0.8, 0.8)))
+		%ListaSeccion.add_child(_etiqueta(nota, 18, GRIS_UI))
 
 
 func _mostrar_tabla_champions() -> void:
@@ -1125,12 +1096,12 @@ func _mostrar_tabla_champions() -> void:
 	if filas.is_empty():
 		%ListaSeccion.add_child(_fila(["Esta temporada no hay Champions."], [0]))
 		return
-	var anchos := [44, 0, 44, 44, 44, 44, 60, 60]
-	%ListaSeccion.add_child(_fila(["#", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos, true, 20))
+	var anchos := [44, 26, 0, 44, 44, 44, 44, 60, 60]
+	_abrir_lista(["#", "", "CLUB", "PJ", "G", "E", "P", "DG", "PTS"], anchos)
 	for i in filas.size():
-		%ListaSeccion.add_child(_fila_tabla(i + 1, filas[i], "champions", filas.size()))
+		_poner(_fila_tabla(i + 1, filas[i], "champions", filas.size()), filas[i].nombre == Juego.nombre_club)
 	%ListaSeccion.add_child(_etiqueta(
-		"Verde: a octavos. Amarillo: repechaje (9º-24º). Rojo: eliminados.", 18, Color(0.8, 0.8, 0.8)))
+		"Verde: a octavos. Amarillo: repechaje (9º-24º). Rojo: eliminados.", 18, GRIS_UI))
 
 
 ## Rondas jugadas de una copa y los cruces de la próxima.
@@ -1140,21 +1111,31 @@ func _mostrar_rondas(comp: String) -> void:
 		%ListaSeccion.add_child(_fila(["Todavía no empieza."], [0]))
 		return
 	if c.campeon != "":
-		%ListaSeccion.add_child(_etiqueta("Campeón: %s" % c.campeon, 26, DORADO))
+		var campeon := HBoxContainer.new()
+		campeon.add_theme_constant_override("separation", 12)
+		var copa := IconoTrofeo.new()
+		copa.custom_minimum_size = Vector2(40, 44)
+		campeon.add_child(copa)
+		var lc := _texto("Campeón: %s" % c.campeon, 26, DORADO, true)
+		lc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		campeon.add_child(lc)
+		%ListaSeccion.add_child(campeon)
 	var datos: Dictionary = Juego.temp._datos_copa(comp)
 	if not c.llaves.is_empty() and int(c.ronda) < datos.rondas.size():
 		var ronda: Dictionary = datos.rondas[c.ronda]
-		%ListaSeccion.add_child(_etiqueta("%s · %s" % [ronda.nombre, Cal.texto(_dia_de_ronda(ronda))], 22, DORADO))
+		_abrir_lista([], [], "PRÓXIMA RONDA  ·  %s  ·  %s" % [ronda.nombre, Cal.texto(_dia_de_ronda(ronda))], DORADO)
 		_listar_cruces(c.llaves.map(func(ll): return [ll[0], ll[1], "vs"]))
 	if c.llaves.is_empty() and c.historial.is_empty() and c.campeon == "":
 		var primera: Dictionary = datos.rondas[0]
-		%ListaSeccion.add_child(_etiqueta("%s: %s." % [primera.nombre, Cal.texto(_dia_de_ronda(primera))], 22, DORADO))
-		%ListaSeccion.add_child(_etiqueta("Todavía no hay cruces: se sortean cuando termina la ronda anterior%s." % [
-			" (la fase de liga)" if comp == "champions" else ""], 20, Color(0.8, 0.8, 0.8)))
+		var cuerpo := _abrir_lista([], [], "%s  ·  %s" % [primera.nombre, Cal.texto(_dia_de_ronda(primera))], DORADO)
+		var aviso := _etiqueta("Todavía no hay cruces: se sortean cuando termina la ronda anterior%s." % [
+			" (la fase de liga)" if comp == "champions" else ""], 20, TEXTO_CLARO)
+		aviso.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cuerpo.add_child(aviso)
 	var historial: Array = c.historial.duplicate()
 	historial.reverse()
 	for h in historial:
-		%ListaSeccion.add_child(_etiqueta(h.ronda, 22, DORADO))
+		_abrir_lista([], [], str(h.ronda).to_upper())
 		var cruces := []
 		for p in h.partidos:
 			var marcador := "%d-%d" % [p[2], p[3]]
@@ -1177,12 +1158,16 @@ func _listar_cruces(cruces: Array) -> void:
 		var x: Array = cruces[i]
 		var fila := _fila([x[0], x[2], x[1]], anchos, yo in [x[0], x[1]], 19)
 		fila.get_child(2).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		fila.get_child(1).theme_type_variation = &"TextoTitulo"
 		if x.size() > 3:
 			# El que pasa de ronda, en verde.
-			fila.get_child(0 if x[3] == x[0] else 2).add_theme_color_override("font_color", VERDE)
-		%ListaSeccion.add_child(fila)
+			fila.get_child(0 if x[3] == x[0] else 2).add_theme_color_override("font_color", VERDE_UI)
+		fila.add_child(_escudo_chico(str(x[0])))
+		fila.move_child(fila.get_child(-1), 0)
+		fila.add_child(_escudo_chico(str(x[1])))
+		_poner(fila, yo in [x[0], x[1]])
 	if cruces.size() > maximo:
-		%ListaSeccion.add_child(_etiqueta("… y %d partidos más." % (cruces.size() - maximo), 18, Color(0.7, 0.7, 0.7)))
+		_cuerpo_lista.add_child(_etiqueta("… y %d partidos más." % (cruces.size() - maximo), 18, GRIS_UI))
 
 
 func _mostrar_ranking(campo: String, titulo: String, comp: String) -> void:
@@ -1190,14 +1175,29 @@ func _mostrar_ranking(campo: String, titulo: String, comp: String) -> void:
 	if lista.is_empty():
 		%ListaSeccion.add_child(_fila(["Todavía no hay datos."], [0]))
 		return
-	var anchos := [44, 0, 90, 80]
-	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "CLUB", titulo], anchos, true, 20))
+	var anchos := [44, 0, 26, 90, 80]
+	_abrir_lista(["#", "JUGADOR", "", "CLUB", titulo], anchos)
 	var i := 1
 	for f in lista:
 		var club_corto := _corto(f.club)
-		%ListaSeccion.add_child(_fila([i, f.nombre, club_corto, f[campo]], anchos,
-			f.club == Juego.nombre_club, 22))
+		var fila := _fila([i, f.nombre, club_corto, f[campo]], anchos.slice(0, 2) + anchos.slice(3), f.club == Juego.nombre_club, 21)
+		fila.add_child(_escudo_chico(str(f.club)))
+		fila.move_child(fila.get_child(-1), 2)
+		_medalla(fila, i)
+		var valor: Label = fila.get_child(-1)
+		valor.theme_type_variation = &"TextoTitulo"
+		valor.add_theme_color_override("font_color", VERDE_UI)
+		_poner(fila, f.club == Juego.nombre_club)
 		i += 1
+
+
+## Los 3 primeros de un ranking llevan su número en oro, plata y bronce.
+func _medalla(fila: HBoxContainer, puesto: int) -> void:
+	if puesto > 3:
+		return
+	var l: Label = fila.get_child(0)
+	l.theme_type_variation = &"TextoTitulo"
+	l.add_theme_color_override("font_color", [DORADO, Color(0.8, 0.84, 0.9), Color(0.85, 0.55, 0.3)][puesto - 1])
 
 
 func _corto(club: String) -> String:
@@ -1210,11 +1210,19 @@ func _mostrar_mejores(comp: String) -> void:
 		%ListaSeccion.add_child(_fila(["Todavía no hay datos: juega una jornada."], [0]))
 		return
 	var anchos := [44, 0, 70, 90, 80]
-	%ListaSeccion.add_child(_fila(["#", "JUGADOR", "POS", "CLUB", "NOTA"], anchos, true, 20))
+	_abrir_lista(["#", "JUGADOR", "POS", "CLUB", "NOTA"], anchos)
 	var i := 1
 	for f in lista:
-		%ListaSeccion.add_child(_fila([i, f.nombre, f.pos, _corto(f.club), "%.2f" % f.nota], anchos,
-			f.club == Juego.nombre_club, 22))
+		var fila := _fila([i, f.nombre, f.pos, _corto(f.club), "%.2f" % f.nota], anchos,
+			f.club == Juego.nombre_club, 21)
+		var lp: Label = fila.get_child(2)
+		lp.add_theme_color_override("font_color", Estilo.COLOR_PUESTO[Estilo.grupo_puesto(str(f.pos))])
+		lp.theme_type_variation = &"TextoTitulo"
+		_medalla(fila, i)
+		var nota: Label = fila.get_child(-1)
+		nota.theme_type_variation = &"TextoTitulo"
+		nota.add_theme_color_override("font_color", VERDE_UI if float(f.nota) >= 7.0 else AMARILLO_UI)
+		_poner(fila, f.club == Juego.nombre_club)
 		i += 1
 
 
@@ -1300,26 +1308,13 @@ func _texto_atributos(j: Dictionary) -> String:
 ## Ventana del sorteo de una copa: "Te tocó X en la Y" con el escudo del
 ## rival, la ronda, dónde y cuándo se juega. En la Champions, tus 8 rivales.
 func _ventana_sorteo(d: Dictionary) -> void:
-	var fondo := ColorRect.new()
-	fondo.color = Color(0, 0, 0, 0.72)
-	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fondo.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(fondo)
-	var centro := CenterContainer.new()
-	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fondo.add_child(centro)
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = &"Tarjeta"
-	panel.custom_minimum_size = Vector2(minf(560.0, get_viewport_rect().size.x - 48.0), 0)
-	centro.add_child(panel)
-	var col := VBoxContainer.new()
+	var capa := Estilo.capa(self, 0.72)
+	var fondo: ColorRect = capa[0]
+	var tv := Estilo.tarjeta(capa[1], "SORTEO  ·  %s" % str(d.comp).to_upper(), Callable(), false, DORADO, 20)
+	tv[0].custom_minimum_size = Vector2(minf(620.0, get_viewport_rect().size.x - 48.0), 0)
+	var col: VBoxContainer = tv[1]
 	col.add_theme_constant_override("separation", 14)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	panel.add_child(col)
-	var titulo := _etiqueta("SORTEO  ·  %s" % str(d.comp).to_upper(), 22, DORADO)
-	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(titulo)
 	if d.has("rivales"):
 		var t := _etiqueta("¡Juegas la Liga de Campeones!\nTus rivales en la fase de liga:", 26, Color.WHITE)
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

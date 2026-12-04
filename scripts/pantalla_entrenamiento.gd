@@ -13,6 +13,7 @@ const Bandera = preload("res://scripts/bandera.gd")
 const Instalaciones = preload("res://scripts/instalaciones.gd")
 const I = preload("res://datos/instalaciones.gd")
 const A = preload("res://datos/ajustes.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 
 var hub  # la pantalla hub_manager
 ## Primer toque en "Mejorar": pide confirmar con un segundo toque.
@@ -27,8 +28,19 @@ func _init(pantalla) -> void:
 
 func mostrar(lista: VBoxContainer, texto: Label) -> void:
 	texto.text = "Mejora tus instalaciones y sigue el crecimiento de tus jugadores. Toca un jugador para ver su carta."
-	_instalaciones(lista)
-	_jugadores(lista)
+	# En horizontal: instalaciones a la izquierda y jugadores a la derecha.
+	var dos := HBoxContainer.new()
+	dos.add_theme_constant_override("separation", 14)
+	lista.add_child(dos)
+	var izq := VBoxContainer.new()
+	izq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	izq.size_flags_stretch_ratio = 0.85
+	dos.add_child(izq)
+	var der := VBoxContainer.new()
+	der.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dos.add_child(der)
+	_instalaciones(izq)
+	_jugadores(der)
 
 
 # ================================================================ INSTALACIONES
@@ -38,21 +50,14 @@ func _instalaciones(lista: VBoxContainer) -> void:
 	var club: String = Juego.nombre_club
 	var n: int = inst.nivel(club)
 
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = &"Tarjeta"
-	lista.add_child(panel)
-	var col := VBoxContainer.new()
+	var col: VBoxContainer = Estilo.tarjeta(lista, "INSTALACIONES DE ENTRENAMIENTO", Callable(), false, DORADO)[1]
 	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-
-	var titulo := _etiqueta("INSTALACIONES DE ENTRENAMIENTO", 22, DORADO)
-	titulo.theme_type_variation = &"TextoEtiqueta"
-	col.add_child(titulo)
 
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 16)
 	col.add_child(fila)
-	fila.add_child(_etiqueta("Nivel %d" % n, 44, Color.WHITE))
+	var nivel := Estilo.texto("Nivel %d" % n, 38, Color.WHITE, true)
+	fila.add_child(nivel)
 	var barra := ProgressBar.new()
 	barra.min_value = 0
 	barra.max_value = I.NIVEL_MAXIMO
@@ -72,7 +77,9 @@ func _instalaciones(lista: VBoxContainer) -> void:
 	fila.add_child(barra)
 	fila.add_child(_etiqueta("/ %d" % I.NIVEL_MAXIMO, 26, GRIS))
 
-	col.add_child(_parrafo(_texto_categoria(n), 22, _color_nivel(n)))
+	var cat := Estilo.chip(_texto_categoria(n).to_upper(), _color_nivel(n), 17, true)
+	cat.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(cat)
 
 	# Comparación con la liga.
 	var ranking: Array = inst.ranking_liga()
@@ -98,8 +105,8 @@ func _instalaciones(lista: VBoxContainer) -> void:
 		var precio: int = Instalaciones.costo(n)
 		col.add_child(_parrafo("Con el nivel %d: %s" % [n + 1, _texto_efecto_corto(float(n + 1))], 18, GRIS))
 		var boton := Button.new()
-		boton.custom_minimum_size = Vector2(0, 84)
-		boton.add_theme_font_size_override("font_size", 26)
+		boton.custom_minimum_size = Vector2(0, 72)
+		boton.add_theme_font_size_override("font_size", 23)
 		boton.theme_type_variation = &"BotonPrincipal"
 		if Juego.dinero < precio:
 			boton.text = "Mejorar al nivel %d · %s" % [n + 1, Juego.dinero_corto(precio)]
@@ -191,35 +198,34 @@ func _texto_efecto_corto(n: float) -> String:
 
 func _jugadores(lista: VBoxContainer) -> void:
 	var jugadores: Array = Juego.plantilla_de(Juego.nombre_club)
-	var titulo := _etiqueta("TUS JUGADORES (%d)" % jugadores.size(), 22, DORADO)
-	titulo.theme_type_variation = &"TextoEtiqueta"
-	lista.add_child(titulo)
 	if jugadores.is_empty():
-		lista.add_child(_parrafo("Tu club todavía no tiene jugadores. Puedes ficharlos en Fichajes.", 22, GRIS))
+		var vacio: VBoxContainer = Estilo.tarjeta(lista, "TUS JUGADORES")[1]
+		vacio.add_child(_parrafo("Tu club todavía no tiene jugadores. Puedes ficharlos en Fichajes.", 22, GRIS))
 		return
-	var anchos := [64, 0, 48, 60, 92]
-	var cabecera: HBoxContainer = hub._fila(["POS", "JUGADOR", "ED", "MED", "POT"], anchos, true, 20)
-	var hueco := Control.new()
-	hueco.custom_minimum_size = Vector2(40, 0)
-	cabecera.add_child(hueco)
-	cabecera.move_child(hueco, 0)
-	lista.add_child(cabecera)
+	var anchos := [56, 0, 40, 50, 80]
+	var t := Estilo.tarjeta(lista, "")
+	Estilo.cabecera_en_franja(t, ["", "POS", "JUGADOR (%d)" % jugadores.size(), "ED", "MED", "POT"], [34] + anchos)
+	var cuerpo: VBoxContainer = t[1]
+	cuerpo.add_theme_constant_override("separation", 2)
+	var i := 0
 	for grupo in ["POR", "DEF", "MED", "DEL"]:
 		var del_grupo := jugadores.filter(func(j): return j.pos == grupo)
 		del_grupo.sort_custom(func(a, b): return a.media > b.media)
 		for j in del_grupo:
-			lista.add_child(_fila_jugador(j, anchos))
+			cuerpo.add_child(_fila_jugador(j, anchos, i))
+			i += 1
 	lista.add_child(_parrafo("MED: media actual. POT: hasta dónde puede llegar, a ojo: el potencial de verdad está en algún lugar de ese rango. Los jóvenes son una incógnita; el rango se achica cuanto más tiempo llevan en tu club y mejores son tus instalaciones. En verde los que pueden crecer mucho. El potencial sube o baja con los minutos y el rendimiento.", 18, GRIS))
 
 
-func _fila_jugador(j: Dictionary, anchos: Array) -> Button:
+func _fila_jugador(j: Dictionary, anchos: Array, i: int) -> Control:
 	var nombre: String = j.nombre
 	if str(j.get("cedido_de", "")) != "":
 		nombre += " (cedido)"
-	var fila: HBoxContainer = hub._fila([j.puesto, nombre, j.edad, j.media, Juego.texto_potencial(j)], anchos, false, 22)
+	var fila: HBoxContainer = hub._fila([j.puesto, nombre, j.edad, j.media, Juego.texto_potencial(j)], anchos, false, 20)
+	hub.colorear_fila(fila, 3)
 	var bandera := Bandera.new()
 	bandera.codigo = Juego.nacionalidad(j)
-	bandera.custom_minimum_size = Vector2(40, 26)
+	bandera.custom_minimum_size = Vector2(34, 22)
 	bandera.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fila.add_child(bandera)
 	fila.move_child(bandera, 0)
@@ -229,18 +235,7 @@ func _fila_jugador(j: Dictionary, anchos: Array) -> Button:
 		etiqueta_pot.add_theme_color_override("font_color", VERDE)
 	elif int(rango[1]) - int(j.media) >= 3:
 		etiqueta_pot.add_theme_color_override("font_color", Color(0.75, 0.9, 0.5))
-	var etiqueta_media: Label = fila.get_child(4)
-	etiqueta_media.add_theme_color_override("font_color", DORADO)
-	var boton := Button.new()
-	boton.flat = true
-	boton.custom_minimum_size = Vector2(0, 52)
-	boton.pressed.connect(hub._mostrar_carta.bind(j))
-	fila.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for hijo in fila.get_children():
-		hijo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boton.add_child(fila)
-	return boton
+	return Estilo.fila(fila, i, false, hub._mostrar_carta.bind(j), 42)
 
 
 # ================================================================ AYUDAS
