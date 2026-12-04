@@ -31,8 +31,8 @@ func _c() -> void:
 	root.add_child(c)
 	await process_frame
 	for lado in [true, false]:
-		c.arco_derecha = lado
-		print("-- arco a la ", "derecha" if lado else "izquierda")
+		c.arco_arriba = lado
+		print("-- arco ", "arriba" if lado else "abajo")
 		await _pruebas(c, d)
 	quit()
 
