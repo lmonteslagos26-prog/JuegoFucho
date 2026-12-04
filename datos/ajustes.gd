@@ -192,3 +192,18 @@ const ATRIBUTOS_POR_PUESTO := {
 	"ED": [2, -4, -4, 2, -45, -14], "EI": [2, -4, -4, 2, -45, -14],
 	"DC": [-3, 3, -12, -8, -50, 0],
 }
+
+
+# ------------------------------------------------------------ Potencial a ojo
+## El potencial no se ve exacto: se muestra un rango (ej. 70-80) donde está
+## el de verdad, en un lugar al azar del rango (no siempre en el medio) y
+## nunca por debajo de la media actual. Ancho del rango según la edad
+## [edad hasta, ancho]: los jóvenes son una incógnita, los veteranos no.
+const POT_ANCHO_POR_EDAD := [[19, 14], [21, 11], [23, 8], [26, 6], [29, 4], [99, 2]]
+## Jugadores de otros clubes: los conoces menos.
+const POT_FUERA_DEL_CLUB := 4
+## Los tuyos: cada temporada en tu club y unas buenas instalaciones (nivel 50)
+## achican el rango.
+const POT_POR_TEMPORADA_EN_CLUB := 1.5
+const POT_POR_INSTALACIONES := 4.0
+const POT_ANCHO_MINIMO := 2

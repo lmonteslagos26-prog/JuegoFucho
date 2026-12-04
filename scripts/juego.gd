@@ -616,6 +616,7 @@ func jugar_partido_rapido() -> Dictionary:
 		carrera.despues_del_partido(resultado)
 		avisos_retos = retos.despues_del_partido(resultado)
 	resultado.avisos = temp.avisos.duplicate() + tacticas.avisos.duplicate() + _avisos_mercado + avisos_retos
+	resultado.sorteos = temp.sorteos.duplicate()
 	_avisos_mercado = []
 	partido_jugado = {}
 	if temporada_terminada():
@@ -1058,6 +1059,43 @@ func _repartir_goles(nombre: String, jugaron: Array, goles: int) -> Array:
 
 
 ## Nota que se espera de un jugador según su media (en un partido normal).
+## POTENCIAL A OJO: [mínimo, máximo] del rango de potencial que ve el
+## mánager (ver datos/ajustes.gd). El de verdad está dentro, en un lugar que
+## cambia cada temporada; nunca baja de la media actual.
+func rango_potencial(j: Dictionary) -> Array:
+	var pot := int(j.potencial)
+	var media := int(j.media)
+	var edad := int(j.edad)
+	var ancho := 2.0
+	for fila in A.POT_ANCHO_POR_EDAD:
+		if edad <= int(fila[0]):
+			ancho = float(fila[1])
+			break
+	if str(j.get("club", "")) == nombre_club:
+		var desde := maxi(int(j.get("llegada", 0)), int(carrera.actual().desde))
+		ancho -= maxi(0, temporada - desde) * A.POT_POR_TEMPORADA_EN_CLUB
+		ancho -= instalaciones.nivel(nombre_club) / 50.0 * A.POT_POR_INSTALACIONES
+	else:
+		ancho += A.POT_FUERA_DEL_CLUB
+	var w := maxi(A.POT_ANCHO_MINIMO, roundi(ancho))
+	if pot <= media and edad >= 27:
+		return [media, media]
+	var h := absi(hash("%s:%d" % [str(j.id), temporada]))
+	var lugar := 0.15 + float(h % 1000) / 1000.0 * 0.7
+	var bajo := pot - roundi(w * lugar)
+	var alto := bajo + w
+	if alto > 99:
+		bajo -= alto - 99
+		alto = 99
+	bajo = clampi(bajo, media, pot)
+	return [bajo, maxi(alto, pot)]
+
+
+func texto_potencial(j: Dictionary) -> String:
+	var r := rango_potencial(j)
+	return str(r[0]) if r[0] == r[1] else "%d-%d" % r
+
+
 func nota_esperada(media: float) -> float:
 	return A.NOTA_BASE + (media - 78.0) * A.NOTA_POR_MEDIA
 

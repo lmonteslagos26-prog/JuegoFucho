@@ -197,7 +197,7 @@ func _jugadores(lista: VBoxContainer) -> void:
 	if jugadores.is_empty():
 		lista.add_child(_parrafo("Tu club todavía no tiene jugadores. Puedes ficharlos en Fichajes.", 22, GRIS))
 		return
-	var anchos := [64, 0, 48, 60, 60]
+	var anchos := [64, 0, 48, 60, 92]
 	var cabecera: HBoxContainer = hub._fila(["POS", "JUGADOR", "ED", "MED", "POT"], anchos, true, 20)
 	var hueco := Control.new()
 	hueco.custom_minimum_size = Vector2(40, 0)
@@ -209,14 +209,14 @@ func _jugadores(lista: VBoxContainer) -> void:
 		del_grupo.sort_custom(func(a, b): return a.media > b.media)
 		for j in del_grupo:
 			lista.add_child(_fila_jugador(j, anchos))
-	lista.add_child(_parrafo("MED: media actual. POT: potencial (hasta dónde puede llegar): en verde los que todavía pueden crecer mucho. El potencial no es fijo: sube o baja con los minutos, el rendimiento y las instalaciones.", 18, GRIS))
+	lista.add_child(_parrafo("MED: media actual. POT: hasta dónde puede llegar, a ojo: el potencial de verdad está en algún lugar de ese rango. Los jóvenes son una incógnita; el rango se achica cuanto más tiempo llevan en tu club y mejores son tus instalaciones. En verde los que pueden crecer mucho. El potencial sube o baja con los minutos y el rendimiento.", 18, GRIS))
 
 
 func _fila_jugador(j: Dictionary, anchos: Array) -> Button:
 	var nombre: String = j.nombre
 	if str(j.get("cedido_de", "")) != "":
 		nombre += " (cedido)"
-	var fila: HBoxContainer = hub._fila([j.puesto, nombre, j.edad, j.media, j.potencial], anchos, false, 22)
+	var fila: HBoxContainer = hub._fila([j.puesto, nombre, j.edad, j.media, Juego.texto_potencial(j)], anchos, false, 22)
 	var bandera := Bandera.new()
 	bandera.codigo = Juego.nacionalidad(j)
 	bandera.custom_minimum_size = Vector2(40, 26)
@@ -224,9 +224,10 @@ func _fila_jugador(j: Dictionary, anchos: Array) -> Button:
 	fila.add_child(bandera)
 	fila.move_child(bandera, 0)
 	var etiqueta_pot: Label = fila.get_child(5)
-	if int(j.potencial) - int(j.media) >= 8:
+	var rango: Array = Juego.rango_potencial(j)
+	if int(rango[1]) - int(j.media) >= 8:
 		etiqueta_pot.add_theme_color_override("font_color", VERDE)
-	elif int(j.potencial) - int(j.media) >= 3:
+	elif int(rango[1]) - int(j.media) >= 3:
 		etiqueta_pot.add_theme_color_override("font_color", Color(0.75, 0.9, 0.5))
 	var etiqueta_media: Label = fila.get_child(4)
 	etiqueta_media.add_theme_color_override("font_color", DORADO)
