@@ -186,6 +186,8 @@ func despues_del_partido(r: Dictionary) -> void:
 		cambio += _cambio_por_tabla()
 	if not eres_dueno():
 		cambio += (K.CONFIANZA_INICIAL - confianza) * K.CONFIANZA_REGRESO
+		# La afición enojada presiona a la directiva (y la feliz la calma).
+		cambio += J.estadio.efecto_directiva()
 		confianza = clampf(confianza + cambio, 0.0, 100.0)
 	if not titular.is_empty():
 		_noticia(titular[0], titular[1])
