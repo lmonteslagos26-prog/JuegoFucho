@@ -20,6 +20,8 @@ const IconoTrofeo = preload("res://scripts/icono_trofeo.gd")
 const EstanteTrofeos = preload("res://scripts/estante_trofeos.gd")
 const PantallaPartido = preload("res://scripts/partido.gd")
 const PantallaNotas = preload("res://scripts/notas_partido.gd")
+const PantallaCarrera = preload("res://scripts/pantalla_carrera.gd")
+const IconoManager = preload("res://scripts/icono_manager.gd")
 
 @onready var pagina_inicio: Control = %PaginaInicio
 @onready var pagina_otra: Control = %PaginaOtra
@@ -38,8 +40,11 @@ func _ready() -> void:
 		boton.pressed.connect(_al_elegir_seccion.bind(String(boton.name)))
 	%Resultado.visible = false
 	_crear_boton_trofeos()
+	_crear_tarjetas_carrera()
 	_actualizar_datos()
 	_al_elegir_seccion("Inicio")
+	if Juego.carrera.despedido:
+		PantallaCarrera.ofertas(self, _volver_al_hub)
 
 
 func _actualizar_datos() -> void:
@@ -48,7 +53,7 @@ func _actualizar_datos() -> void:
 	%InfoCarrera.text = "%s  ·  Temporada %d  ·  Jornada %d/%d" % [
 		Juego.nombre_division(), Juego.temporada, jornada_mostrar, Juego.total_jornadas()]
 	%Dinero.text = Juego.dinero_con_formato()
-	var prox: Array = [] if Juego.temporada_terminada() else Juego.temp.proximos_partidos(6)
+	var prox: Array = [] if Juego.temporada_terminada() else Juego.temp.proximos_partidos(3)
 	if Juego.temporada_terminada():
 		%TuClub.text = "Temporada"
 		%Rival.text = "terminada"
@@ -68,15 +73,17 @@ func _actualizar_datos() -> void:
 		%Puntos.text += "\n%s: %s" % [Juego.temp.nombre_comp(comp), copas[comp]]
 	if prox.size() > 1:
 		%Puntos.text += "\nPróximos partidos:"
-		for p in prox.slice(1):
-			%Puntos.text += "\n  %s · %s %s (%s)" % [Cal.texto(p.dia, false),
-				"vs" if p.local else "en cancha de", p.rival, p.texto.split(" · ")[0]]
+		for p in prox.slice(1, 4):
+			var donde: String = "" if str(p.get("comp", "")) == Juego.liga_id else " (%s)" % p.texto.split(" · ")[0]
+			%Puntos.text += "\n  %s · %s %s%s" % [Cal.texto(p.dia, false),
+				"vs" if p.local else "en", p.rival, donde]
 	if Juego.mercado.ventana_abierta():
 		%Puntos.text += "\nEl mercado de fichajes está abierto."
 		var n: int = Juego.mercado.ofertas_por_tus_jugadores().size()
 		if n > 0:
 			%Puntos.text += " Tienes %d oferta%s por tus jugadores (Fichajes » Ofertas)." % [n, "" if n == 1 else "s"]
 	%Texto.text = Juego.texto_objetivo()
+	_actualizar_carrera(prox[0] if not prox.is_empty() else {})
 	if Juego.proximo_rival != "" and not Juego.temporada_terminada():
 		var tt = Juego.tacticas
 		tt.asegurar_tactica()
@@ -94,23 +101,94 @@ func _actualizar_datos() -> void:
 # ------------------------------------------------------ Vitrina de trofeos
 ## Botón con una copa al lado del nombre del club (solo se ve en Inicio).
 func _crear_boton_trofeos() -> void:
-	var boton := Button.new()
-	boton.flat = true
-	boton.custom_minimum_size = Vector2(76, 76)
-	boton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	boton.tooltip_text = "Trofeos"
-	var icono := IconoTrofeo.new()
-	icono.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	icono.offset_left = 10
-	icono.offset_top = 8
-	icono.offset_right = -10
-	icono.offset_bottom = -8
-	icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boton.add_child(icono)
-	boton.pressed.connect(_abrir_vitrina.bind("club"))
 	var fila: Node = %BotonMenu.get_parent()
-	fila.add_child(boton)
-	fila.move_child(boton, %BotonMenu.get_index())
+	for datos in [[IconoTrofeo.new(), "Trofeos", _abrir_vitrina.bind("club")],
+			[IconoManager.new(), "Tu carrera", func(): PantallaCarrera.estadisticas(self)]]:
+		var boton := Button.new()
+		boton.flat = true
+		boton.custom_minimum_size = Vector2(68, 76)
+		boton.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		boton.tooltip_text = datos[1]
+		var icono: Control = datos[0]
+		icono.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icono.offset_left = 8
+		icono.offset_top = 10
+		icono.offset_right = -8
+		icono.offset_bottom = -10
+		icono.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		boton.add_child(icono)
+		boton.pressed.connect(datos[2])
+		fila.add_child(boton)
+		fila.move_child(boton, %BotonMenu.get_index())
+
+
+# --------------------------------------------- Directiva y titulares (Inicio)
+var _etiqueta_partido: Label
+var _caja_confianza: VBoxContainer
+var _tarjeta_titulares: PanelContainer
+var _lista_titulares: VBoxContainer
+
+
+## En Inicio: una etiqueta en la tarjeta del partido (derbi, última
+## jornada...), la confianza de la directiva y los últimos titulares.
+func _crear_tarjetas_carrera() -> void:
+	_etiqueta_partido = %Resultado.get_parent().get_node("Etiqueta")
+	var col_obj: Node = %Texto.get_parent()
+	col_obj.get_node("Etiqueta").text = "OBJETIVO DE LA DIRECTIVA"
+	_caja_confianza = VBoxContainer.new()
+	col_obj.add_child(_caja_confianza)
+	col_obj.move_child(_caja_confianza, %Texto.get_index() + 1)
+	_tarjeta_titulares = PanelContainer.new()
+	_tarjeta_titulares.theme_type_variation = &"Tarjeta"
+	pagina_inicio.add_child(_tarjeta_titulares)
+	pagina_inicio.move_child(_tarjeta_titulares, 1)
+	pagina_inicio.add_theme_constant_override("separation", 20)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	_tarjeta_titulares.add_child(col)
+	var arriba := HBoxContainer.new()
+	col.add_child(arriba)
+	var titulo := Label.new()
+	titulo.text = "TITULARES"
+	titulo.theme_type_variation = &"TextoEtiqueta"
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	arriba.add_child(titulo)
+	var todos := Button.new()
+	todos.text = "Ver todos"
+	todos.flat = true
+	todos.custom_minimum_size = Vector2(0, 36)
+	todos.add_theme_font_size_override("font_size", 20)
+	todos.add_theme_color_override("font_color", DORADO)
+	todos.pressed.connect(func(): PantallaCarrera.noticias(self))
+	arriba.add_child(todos)
+	_lista_titulares = VBoxContainer.new()
+	_lista_titulares.add_theme_constant_override("separation", 10)
+	col.add_child(_lista_titulares)
+
+
+func _actualizar_carrera(prox: Dictionary) -> void:
+	var c = Juego.carrera
+	var tag: String = c.etiqueta_partido(prox) if not Juego.temporada_terminada() else ""
+	_etiqueta_partido.text = "PRÓXIMO PARTIDO" + ("  ·  " + tag if tag != "" else "")
+	if tag != "":
+		_etiqueta_partido.add_theme_color_override("font_color", DORADO)
+	else:
+		_etiqueta_partido.remove_theme_color_override("font_color")
+	for h in _caja_confianza.get_children():
+		h.queue_free()
+	if not c.eres_dueno():
+		_caja_confianza.add_child(PantallaCarrera.barra("Confianza de la directiva", c.confianza,
+			PantallaCarrera.color_confianza(c.confianza)))
+	for h in _lista_titulares.get_children():
+		h.queue_free()
+	var ultimas: Array = c.noticias.slice(maxi(0, c.noticias.size() - 1))
+	_tarjeta_titulares.visible = not ultimas.is_empty()
+	for n in ultimas:
+		_lista_titulares.add_child(PantallaCarrera.titular(n, 24))
+
+
+func _volver_al_hub() -> void:
+	get_tree().change_scene_to_file("res://escenas/hub_manager.tscn")
 
 
 ## Pantalla completa de la vitrina: arriba se elige "Del club" o "Como
@@ -761,6 +839,9 @@ func _jugar_y_mostrar() -> void:
 		%Resultado.text += "\n¡Se terminó la temporada!"
 	%Resultado.visible = true
 	_actualizar_datos()
+	# Despedido: la pantalla de ofertas queda debajo de las notas del partido.
+	if Juego.carrera.despedido:
+		PantallaCarrera.ofertas(self, _volver_al_hub)
 	# Las notas de los jugadores de los dos equipos.
 	if not r.descanso and not r.get("notas_local", []).is_empty():
 		var notas := PantallaNotas.new()
