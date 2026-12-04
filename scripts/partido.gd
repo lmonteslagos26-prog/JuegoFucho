@@ -24,6 +24,7 @@ var jugaste := false
 ## Lo que hizo cada uno de tus jugadores en las jugadas (id -> puntos de nota).
 var acciones := {}
 var _ocasiones := 1
+var _cerrado := false
 var _estado := "corriendo"  # "corriendo", "jugada", "final"
 var _pausa := 0.0
 var _colores_tuyo: Array = []
@@ -80,8 +81,12 @@ func _armar() -> void:
 	col.add_child(_espacio())
 	_cancha = JugadaClave.new()
 	_cancha.custom_minimum_size = Vector2(0, 560)
+	# La cancha nunca más alta que ~55% de la pantalla: en una ventana ancha
+	# (computador) no empuja los botones fuera de la pantalla.
 	_cancha.resized.connect(func():
-		_cancha.custom_minimum_size.y = _cancha.size.x * (_cancha.FONDO + 4.0) / (_cancha.ANCHO + 4.0))
+		var alto := minf(_cancha.size.x * (_cancha.FONDO + 4.0) / (_cancha.ANCHO + 4.0), get_viewport_rect().size.y * 0.55)
+		if absf(_cancha.custom_minimum_size.y - alto) > 1.0:
+			_cancha.custom_minimum_size.y = alto)
 	_cancha.terminada.connect(_al_terminar_jugada)
 	col.add_child(_cancha)
 	_ayuda = _etiqueta(20, Color(0.8, 0.82, 0.86))
@@ -221,7 +226,12 @@ func _final() -> void:
 	_boton_seguir.visible = true
 	_contar("Final del partido.")
 	_actualizar()
+	# Después de mirar el marcador un momento, pasa solo a las notas.
+	get_tree().create_timer(JA.PAUSA_FINAL).timeout.connect(_continuar)
 
 
 func _continuar() -> void:
+	if _cerrado:
+		return
+	_cerrado = true
 	terminado.emit({"rival": datos.rival, "goles_tuyos": goles_tuyos, "goles_rival": goles_rival, "jugadas": jugadas, "acciones": acciones})
