@@ -12,6 +12,9 @@ const GRIS := Color(0.75, 0.8, 0.86)
 
 const Banco = preload("res://scripts/banco_tactico.gd")
 
+## Color de cada opción de estilo y esfuerzo (0 defensivo/bajo, 1 normal, 2 ofensivo/alto).
+const COLOR_NIVEL := [Estilo.AZUL, Estilo.VERDE, Estilo.NARANJA]
+
 ## Explicación corta debajo de cada botón (índice: 0 bajo/defensivo, 1, 2).
 const TEXTO_ESFUERZO := [
 	"Rinden algo menos, pero se cansan 30% menos y se lesionan menos.",
@@ -47,7 +50,16 @@ func mostrar(pagina: Control) -> void:
 	filas.add_theme_constant_override("separation", 10)
 	pagina.add_child(filas)
 
-	# Izquierda: la cancha
+	# Izquierda: la cancha, dentro de una tarjeta como las de Inicio.
+	var t_cancha := Estilo.tarjeta(filas, "TU 11", Callable(), true, Estilo.VERDE)
+	t_cancha[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var media_once := roundi(tt.media_tu_once())
+	t_cancha[3].add_child(Estilo.chip("MEDIA %d" % media_once, Estilo.color_media(media_once), 15, true))
+	var cuerpo_cancha: VBoxContainer = t_cancha[1]
+	cuerpo_cancha.get_parent().get_theme_stylebox("panel").content_margin_left = 8
+	cuerpo_cancha.get_parent().get_theme_stylebox("panel").content_margin_right = 8
+	cuerpo_cancha.get_parent().get_theme_stylebox("panel").content_margin_top = 8
+	cuerpo_cancha.get_parent().get_theme_stylebox("panel").content_margin_bottom = 8
 	var cancha = Cancha.new()
 	cancha.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cancha.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -65,62 +77,69 @@ func mostrar(pagina: Control) -> void:
 		ficha.configurar(d, self)
 		cancha.add_child(ficha)
 		cancha.posiciones.append([lugares[i][1], lugares[i][2]])
-	filas.add_child(cancha)
+	cuerpo_cancha.add_child(cancha)
 
 	# Derecha: opciones y suplentes
 	var derecha := VBoxContainer.new()
 	derecha.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	derecha.add_theme_constant_override("separation", 8)
+	derecha.add_theme_constant_override("separation", 10)
 	filas.add_child(derecha)
-	var col: VBoxContainer = Estilo.tarjeta(derecha, "TÁCTICA")[1]
+	var col: VBoxContainer = Estilo.tarjeta(derecha, "TÁCTICA", Callable(), false, Estilo.AZUL)[1]
+	col.add_theme_constant_override("separation", 10)
 
-	# Formación y 11 automático
+	# Formación (flechas para pasar de una a otra) y 11 automático
 	var fila := HBoxContainer.new()
-	fila.add_theme_constant_override("separation", 6)
-	var opciones := OptionButton.new()
-	opciones.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opciones.custom_minimum_size = Vector2(0, 48)
-	opciones.add_theme_font_size_override("font_size", 19)
-	opciones.clip_text = true
+	fila.add_theme_constant_override("separation", 8)
+	var lista_f: Array = tt.formaciones()
 	var k := 0
-	for f in tt.formaciones():
-		opciones.add_item(f.nombre)
-		opciones.set_item_metadata(k, f.id)
-		if f.id == tt.tactica.formacion:
-			opciones.select(k)
-		k += 1
-	opciones.get_popup().add_theme_font_size_override("font_size", 28)
-	opciones.item_selected.connect(func(i):
+	for n in lista_f.size():
+		if lista_f[n].id == tt.tactica.formacion:
+			k = n
+	var cambiar := func(paso: int):
 		elegida = {}
-		tt.cambiar_formacion(str(opciones.get_item_metadata(i)))
-		_refrescar())
-	fila.add_child(opciones)
-	var auto := Button.new()
-	auto.text = "Auto"
-	auto.toggle_mode = true
-	auto.button_pressed = bool(tt.tactica.auto)
-	auto.custom_minimum_size = Vector2(80, 48)
-	auto.add_theme_font_size_override("font_size", 18)
-	if tt.tactica.auto:
-		_marcar(auto)
-	auto.toggled.connect(func(si):
+		tt.cambiar_formacion(str(lista_f[(k + paso + lista_f.size()) % lista_f.size()].id))
+		_refrescar()
+	fila.add_child(Estilo.boton_flecha(-1, Estilo.AZUL, cambiar.bind(-1)))
+	var caja_f := PanelContainer.new()
+	var ef := Estilo.caja(Color(Estilo.AZUL, 0.16), 12)
+	ef.set_border_width_all(2)
+	ef.border_color = Color(Estilo.AZUL, 0.5)
+	caja_f.add_theme_stylebox_override("panel", ef)
+	caja_f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caja_f.custom_minimum_size = Vector2(0, 48)
+	var v_f := VBoxContainer.new()
+	v_f.alignment = BoxContainer.ALIGNMENT_CENTER
+	v_f.add_theme_constant_override("separation", -4)
+	caja_f.add_child(v_f)
+	var t_f := Estilo.texto("FORMACIÓN", 11, Estilo.AZUL, true)
+	t_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_f.add_child(t_f)
+	var nombre_f := Estilo.texto(str(lista_f[k].nombre), 22, Color.WHITE, true)
+	nombre_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v_f.add_child(nombre_f)
+	fila.add_child(caja_f)
+	fila.add_child(Estilo.boton_flecha(1, Estilo.AZUL, cambiar.bind(1)))
+	var auto := Estilo.boton_casilla("Auto", Estilo.VERDE, bool(tt.tactica.auto), func(si):
 		elegida = {}
 		if si:
 			tt.once_automatico()
 		else:
 			tt.tactica.auto = false
 		Juego.guardar_partida()
-		_refrescar())
+		_refrescar(), 17)
+	auto.custom_minimum_size = Vector2(118, 48)
 	fila.add_child(auto)
 	col.add_child(fila)
 
 	# Estilo: Balanceado > Ofensivo > Defensivo; Esfuerzo: Normal > Alto > Bajo
 	var botones := HBoxContainer.new()
-	botones.add_theme_constant_override("separation", 6)
-	botones.add_child(_boton_ciclico("ESTILO", tt.nombre_estilo(int(tt.tactica.estilo)),
-		TEXTO_ESTILO[int(tt.tactica.estilo)], func(): tt.tactica.estilo = (int(tt.tactica.estilo) + 1) % 3))
-	botones.add_child(_boton_ciclico("ESFUERZO", tt.nombre_esfuerzo(int(tt.tactica.esfuerzo)),
-		TEXTO_ESFUERZO[int(tt.tactica.esfuerzo)], func(): tt.tactica.esfuerzo = (int(tt.tactica.esfuerzo) + 1) % 3))
+	botones.add_theme_constant_override("separation", 8)
+	var est := int(tt.tactica.estilo)
+	var esf := int(tt.tactica.esfuerzo)
+	botones.add_child(_boton_ciclico("ESTILO", tt.nombre_estilo(est), TEXTO_ESTILO[est], COLOR_NIVEL[est],
+		func(): tt.tactica.estilo = (int(tt.tactica.estilo) + 1) % 3))
+	botones.add_child(_boton_ciclico("ESFUERZO", tt.nombre_esfuerzo(esf), TEXTO_ESFUERZO[esf], COLOR_NIVEL[esf],
+		func(): tt.tactica.esfuerzo = (int(tt.tactica.esfuerzo) + 1) % 3))
 	col.add_child(botones)
 
 	var cansados := 0
@@ -135,15 +154,18 @@ func mostrar(pagina: Control) -> void:
 	var avisos := HFlowContainer.new()
 	avisos.add_theme_constant_override("h_separation", 6)
 	avisos.add_theme_constant_override("v_separation", 4)
-	var media := roundi(tt.media_tu_once())
-	avisos.add_child(Estilo.chip("MEDIA DEL 11:  %d" % media, Estilo.color_media(media), 15))
 	if lesionados > 0:
 		avisos.add_child(Estilo.chip("%d LESIONADO%s" % [lesionados, "" if lesionados == 1 else "S"], Estilo.ROJO, 15, true))
 	if cansados > 0:
 		avisos.add_child(Estilo.chip("%d CON POCA ENERGÍA" % cansados, Estilo.AMARILLO, 15, true))
-	col.add_child(avisos)
+	if avisos.get_child_count() > 0:
+		col.add_child(avisos)
 
-	col = Estilo.tarjeta(derecha, "SUPLENTES", Callable(), true, Estilo.AZUL)[1]
+	var t_banco := Estilo.tarjeta(derecha, "SUPLENTES", Callable(), true, Estilo.MORADO)
+	var ayuda := Estilo.texto("Toca o arrastra dos fichas para cambiarlas", 14, Estilo.TEXTO_CLARO)
+	ayuda.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t_banco[3].add_child(ayuda)
+	col = t_banco[1]
 	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var banco = Banco.new()
 	banco.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -155,7 +177,6 @@ func mostrar(pagina: Control) -> void:
 		ficha.configurar(d, self)
 		banco.add_child(ficha)
 	col.add_child(banco)
-	col.add_child(_texto("Arrastra o toca dos fichas para cambiarlas. Toca dos veces para ver la carta.", 14, GRIS))
 
 
 func _es_elegida(d: Dictionary) -> bool:
@@ -192,29 +213,36 @@ func _texto(texto: String, tam: int, color: Color) -> Label:
 	return l
 
 
-## Botón que pasa a la opción siguiente con cada toque, con su nombre
-## arriba. Al mantenerlo apretado muestra qué hace la opción.
-func _boton_ciclico(nombre: String, valor: String, ayuda: String, siguiente: Callable) -> VBoxContainer:
-	var caja := VBoxContainer.new()
-	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	caja.add_theme_constant_override("separation", 2)
-	var t := _texto(nombre, 14, Estilo.TEXTO_CLARO)
-	t.theme_type_variation = &"TextoTitulo"
-	t.add_theme_font_size_override("font_size", 13)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caja.add_child(t)
+## Botón que pasa a la opción siguiente con cada toque: arriba su nombre
+## chico y abajo la opción elegida, del color de la opción (azul = más
+## defensivo o menos esfuerzo, verde = normal, naranja = más ofensivo o más
+## esfuerzo). Al mantenerlo apretado muestra qué hace la opción.
+func _boton_ciclico(nombre: String, valor: String, ayuda: String, color: Color, siguiente: Callable) -> Button:
 	var b := Button.new()
-	b.text = valor
 	b.tooltip_text = ayuda
-	b.custom_minimum_size = Vector2(0, 46)
-	b.add_theme_font_size_override("font_size", 18)
-	_marcar(b)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(0, 62)
+	Estilo.pintar_boton(b, color, false, 0, 12, Vector2(10, 4))
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_bottom = -3
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var t := Estilo.texto(nombre, 12, Color(color.lightened(0.4), 0.95), true)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var l := Estilo.texto(valor, 21, Color.WHITE, true)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(l)
 	b.pressed.connect(func():
 		siguiente.call()
 		Juego.guardar_partida()
 		_refrescar())
-	caja.add_child(b)
-	return caja
+	return b
 
 
 ## Una ficha se soltó sobre otra: se cambian.

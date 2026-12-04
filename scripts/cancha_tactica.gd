@@ -30,7 +30,7 @@ func _ubicar() -> void:
 ## Tamaño de cada ficha según la cancha: caben 5 a lo ancho (línea de 5).
 func tam_ficha() -> Vector2:
 	var ancho := minf(size.x * 0.2, 124.0)
-	var alto := minf(size.y * 0.105, ancho * 1.05)
+	var alto := minf(size.y * 0.12, ancho * 0.8)
 	return Vector2(ancho, maxf(alto, 40.0))
 
 

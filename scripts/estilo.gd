@@ -350,3 +350,85 @@ static func cabecera_en_franja(t: Array, textos: Array, anchos: Array, tam := 15
 	fila_franja.add_child(h)
 	fila_franja.move_child(h, 0)
 	return h
+
+
+## Letra negrita del tema (la de los títulos).
+static func negrita() -> Font:
+	return ThemeDB.get_project_theme().get_font("font", "TextoTitulo")
+
+
+static func _caja_boton(color: Color, lleno: bool, radio: int, hundido: bool, margen: Vector2) -> StyleBoxFlat:
+	var e := caja(color if lleno else Color(color, 0.2), radio)
+	e.border_color = color.darkened(0.4) if lleno else Color(color, 0.85)
+	e.set_border_width_all(2)
+	e.border_width_bottom = 2 if hundido else 5
+	e.content_margin_left = margen.x
+	e.content_margin_right = margen.x
+	e.content_margin_top = margen.y + (3 if hundido else 0)
+	e.content_margin_bottom = margen.y
+	return e
+
+
+## Botón de color (nada de grises). Sin elegir: fondo teñido del color, borde
+## y letra blanca; elegido (o apretado): relleno del color con letra oscura.
+## Con "activo" queda siempre relleno (por ejemplo, la opción elegida).
+static func pintar_boton(b: Button, color: Color, activo := false, tam := 0, radio := 12,
+		margen := Vector2(14, 7)) -> Button:
+	var normal := _caja_boton(color, activo, radio, false, margen)
+	var encima := _caja_boton(color.lightened(0.15), activo, radio, false, margen)
+	var apretado := _caja_boton(color, true, radio, true, margen)
+	var apagado := _caja_boton(GRIS, false, radio, false, margen)
+	apagado.bg_color = Color(1, 1, 1, 0.04)
+	apagado.border_color = Color(1, 1, 1, 0.12)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", encima)
+	b.add_theme_stylebox_override("pressed", apretado)
+	b.add_theme_stylebox_override("hover_pressed", apretado)
+	b.add_theme_stylebox_override("disabled", apagado)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var letra := OSCURO if activo else Color.WHITE
+	for c in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(c, letra)
+	for c in ["font_pressed_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(c, OSCURO)
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.35))
+	b.add_theme_font_override("font", negrita())
+	if tam > 0:
+		b.add_theme_font_size_override("font_size", tam)
+	return b
+
+
+## Botón con un triángulo dibujado (la letra no trae ◀ ▶): dir -1 izquierda, 1 derecha.
+static func boton_flecha(dir: int, color: Color, al_tocar: Callable, tam := Vector2(52, 48)) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = tam
+	pintar_boton(b, color, false, 0, 12, Vector2(4, 4))
+	b.pressed.connect(al_tocar)
+	b.draw.connect(func():
+		var c := Vector2(b.size.x / 2.0, b.size.y / 2.0 - 1.5)
+		var r := minf(b.size.x, b.size.y) * 0.2
+		var col := OSCURO if b.button_pressed or b.get_draw_mode() == BaseButton.DRAW_PRESSED else Color.WHITE
+		b.draw_colored_polygon(PackedVector2Array([c + Vector2(r * dir, 0), c + Vector2(-r * 0.8 * dir, -r),
+			c + Vector2(-r * 0.8 * dir, r)]), col))
+	return b
+
+
+## Botón de sí/no con una casilla dibujada a la izquierda (sin ✔ en la letra).
+static func boton_casilla(t: String, color: Color, marcado: bool, al_cambiar: Callable, tam := 17) -> Button:
+	var b := Button.new()
+	b.text = "        " + t
+	b.toggle_mode = true
+	b.button_pressed = marcado
+	pintar_boton(b, color, false, tam)
+	b.toggled.connect(al_cambiar)
+	b.draw.connect(func():
+		var lado := 22.0
+		var r := Rect2(Vector2(14, (b.size.y - lado) / 2.0 - 1.5), Vector2(lado, lado))
+		var e := caja(OSCURO if b.button_pressed else Color(1, 1, 1, 0.1), 5)
+		e.set_border_width_all(2)
+		e.border_color = OSCURO if b.button_pressed else color
+		b.draw_style_box(e, r)
+		if b.button_pressed:
+			b.draw_polyline(PackedVector2Array([r.position + Vector2(5, 11), r.position + Vector2(9.5, 16),
+				r.position + Vector2(17.5, 6)]), color, 3.5, true))
+	return b

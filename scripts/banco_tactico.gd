@@ -4,7 +4,7 @@ extends Container
 ## normal que solo se achican si hay demasiados suplentes.
 
 const SEPARACION := 12.0
-const TAM := Vector2(98, 90)
+const TAM := Vector2(108, 94)
 
 
 func _notification(que: int) -> void:
