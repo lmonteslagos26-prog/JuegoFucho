@@ -309,19 +309,36 @@ func _giro() -> float:
 	return 0.0 if arco_arriba else PI
 
 
-## La cámara va hacia la pelota (sin mostrar mucho más allá del arco).
+## La cámara va hacia la pelota (sin mostrar mucho más allá del arco). Nunca
+## salta: entre la espera y la jugada viaja rápido pero suave.
 func _mover_camara() -> void:
 	var ahora := Time.get_ticks_msec() / 1000.0
 	var dt := clampf(ahora - _camara_t, 0.0, 0.1) if _camara_t >= 0.0 else 1.0
 	_camara_t = ahora
 	if (estado == "espera") != _camara_espera:
-		dt = 1.0  # empieza o termina la jugada: la cámara salta, no viaja
 		_camara_espera = estado == "espera"
-	# Entre la pelota y el arco: cerca del área se ve el arco entero.
-	var objetivo := LARGO / 2.0 if estado == "espera" else pelota.y * 0.6 + 1.0
+	var objetivo := LARGO / 2.0
+	var rapidez := 5.0
+	if estado == "espera":
+		if _amb.is_empty():
+			dt = 1.0
+		else:
+			objetivo = pelota.y
+			rapidez = 2.5
+	else:
+		# Entre la pelota y el arco: cerca del área se ve el arco entero.
+		objetivo = pelota.y * 0.6 + 1.0
 	var medio := (size.y - margen_arriba - margen_abajo) / 2.0 / maxf(0.1, _escala())
 	objetivo = clampf(objetivo, -4.0 + medio, LARGO + 4.0 - medio)
-	_camara = lerpf(_camara, objetivo, 1.0 - exp(-4.0 * dt)) if dt < 1.0 else objetivo
+	_camara = lerpf(_camara, objetivo, 1.0 - exp(-rapidez * dt)) if dt < 1.0 else objetivo
+
+
+## Pone la cámara en un lugar (en metros de esta cancha) para que la jugada
+## empiece desde donde se estaba mirando y viaje desde ahí.
+func camara_desde(y: float) -> void:
+	_camara = y
+	_camara_t = Time.get_ticks_msec() / 1000.0
+	_camara_espera = estado == "espera"
 
 
 ## Tamaño (radio) de un jugador en la pantalla.
@@ -533,7 +550,7 @@ func _terminar(gol: bool, texto: String, goleador: String = "", asistente: Strin
 	_resultado = {"gol": gol, "goleador": goleador, "asistente": asistente, "texto": texto, "acciones": acciones}
 	_mensaje = texto
 	_mensaje_t = 99.0
-	_fin_t = 1.6
+	_fin_t = JA.FIN_JUGADA
 	queue_redraw()
 
 
@@ -551,6 +568,9 @@ func _avisar(texto: String) -> void:
 
 func _process(delta: float) -> void:
 	if estado == "espera":
+		if not _amb.is_empty() and is_visible_in_tree():
+			_amb_mover(delta)
+			queue_redraw()
 		return
 	if estado == "festejo":
 		queue_redraw()
@@ -565,7 +585,7 @@ func _process(delta: float) -> void:
 			_mensaje = ""
 	if estado == "fin":
 		_fin_t -= delta
-		if _fin_t > 0.9:
+		if _fin_t > JA.FIN_JUGADA - 0.7:
 			_grabar(delta)
 		if _fin_t <= 0.0:
 			estado = "espera"
@@ -997,7 +1017,10 @@ func _dibujar_cancha() -> bool:
 			draw_line(_a_pantalla(Vector2(x, fondo_arco)), _a_pantalla(Vector2(x, y0)), Color(1, 1, 1, 0.25), 1.0)
 		draw_rect(_rect(Vector2(PALO_IZQ, fondo_arco), Vector2(PALO_DER, y0)), Color.WHITE, false, g * 1.3)
 	if estado == "espera":
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
+		if _amb.is_empty():
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35))
+		else:
+			_dibujar_ambiente(s)
 		return false
 	return true
 
@@ -1180,3 +1203,243 @@ func _flecha(desde: Vector2, hasta: Vector2, color: Color, grosor: float) -> voi
 	draw_line(desde, base, color, grosor)
 	var lado := Vector2(-dir.y, dir.x) * 13.0
 	draw_colored_polygon(PackedVector2Array([punta, base + lado, base - lado]), color)
+
+
+# ================================================================ AMBIENTE
+## Mientras corre el reloj (sin jugada clave) la cancha no queda vacía: los
+## 22 juegan solos, como de fondo. La pelota va de pie en pie (la posesión
+## sigue a la barra del partido), los equipos se corren con ella y la cámara
+## la sigue suave. Un poco antes de una jugada clave, el que ataca lleva la
+## pelota hacia el arco (preparar_ataque), así la jugada empieza donde ya
+## estaba mirando la cámara. Es solo dibujo: no cambia ningún resultado.
+## Coordenadas: las de esta cancha (atacas hacia y = 0; tu arco en y = LARGO).
+
+var _amb: Array = []  # {pos, casa, mira, tuyo, e, por}
+var _amb_dueno := -1
+var _amb_decide := 0.0
+var _amb_vuelo := {}  # {desde, hasta, t, dur, a}
+var _amb_ataca := 0  # 0 = libre, 1 = atacas tú, -1 = ataca el rival
+## Posesión de tu equipo (0 a 1): la pone el partido.
+var amb_posesion := 0.5
+
+
+## Arma (o actualiza tras un cambio) a los 22 del fondo. Los que ya estaban
+## siguen donde estaban.
+func ambiente(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color_rival: Array) -> void:
+	_color_tuyo = color_tuyo[0]
+	_borde_tuyo = color_tuyo[1]
+	_color_rival = color_rival[0]
+	_borde_rival = color_rival[1]
+	if _distancia_color(_color_tuyo, _color_rival) < 0.35:
+		_color_rival = Color(0.95, 0.95, 0.95) if _color_tuyo.get_luminance() < 0.5 else Color(0.12, 0.12, 0.16)
+		_borde_rival = Color(0.1, 0.1, 0.1) if _color_tuyo.get_luminance() < 0.5 else Color(0.9, 0.9, 0.9)
+	var antes := _amb
+	_amb = []
+	for lado in 2:
+		var eq: Dictionary = eq_tuyo if lado == 0 else eq_rival
+		var form: Array = Juego.tacticas.formacion(eq.plan.formacion).lugares
+		for i in eq.a.size():
+			var e: Dictionary = eq.a[i]
+			var casa: Vector2
+			if e.rol == "POR":
+				casa = Vector2(34, LARGO - 3.0)
+			else:
+				var lugar: Array = _lugar_de(form, e.rol, i)
+				casa = Vector2(float(lugar[1]) * ANCHO, LARGO - 8.0 - (1.0 - float(lugar[2])) * 46.0)
+			if lado == 1:
+				casa = Vector2(ANCHO - casa.x, LARGO - casa.y)
+			var ent := {"pos": casa, "casa": casa, "mira": casa, "tuyo": lado == 0, "e": e, "por": e.rol == "POR"}
+			var n := _amb.size()
+			if n < antes.size() and antes[n].tuyo == ent.tuyo:
+				ent.pos = antes[n].pos
+				ent.mira = antes[n].mira
+				if antes[n].has("_ani"):
+					ent["_ani"] = antes[n]._ani
+			_amb.append(ent)
+	if antes.is_empty() or _amb_dueno >= _amb.size():
+		reanudar_ambiente("centro")
+	queue_redraw()
+
+
+## Saque después de una jugada: "centro" (tras un gol), "tu_arquero" o
+## "su_arquero" (la pelota la tiene ese portero).
+func reanudar_ambiente(donde: String) -> void:
+	if _amb.is_empty():
+		return
+	_amb_ataca = 0
+	_amb_vuelo = {}
+	var quien := -1
+	for k in _amb.size():
+		var a: Dictionary = _amb[k]
+		if donde == "centro":
+			a.pos = a.casa.lerp(Vector2(a.casa.x, LARGO / 2.0 + (8.0 if a.tuyo else -8.0)), 0.5)
+			if quien < 0 and not a.por and (randf() < 0.5) == a.tuyo:
+				quien = k
+		elif a.por and a.tuyo == (donde == "tu_arquero"):
+			quien = k
+	if quien < 0:
+		quien = 0
+	if donde == "centro":
+		_amb[quien].pos = Vector2(34, LARGO / 2.0)
+	_amb_dueno = quien
+	pelota = _amb[quien].pos + Vector2(0, -0.9)
+	_amb_decide = randf_range(0.5, 0.9)
+
+
+## Un poco antes de una jugada clave: el que va a atacar se lleva la pelota.
+func preparar_ataque(tuyo: bool) -> void:
+	if _amb.is_empty() or _amb_ataca != 0:
+		return
+	_amb_ataca = 1 if tuyo else -1
+	var mejor := -1
+	var mejor_v := INF
+	for k in _amb.size():
+		var a: Dictionary = _amb[k]
+		if a.tuyo != tuyo or a.por:
+			continue
+		var al_arco: float = a.pos.y if tuyo else LARGO - a.pos.y
+		var v: float = al_arco + absf(a.pos.x - 34.0) * 0.4 + a.pos.distance_to(pelota) * 0.5
+		if v < mejor_v:
+			mejor_v = v
+			mejor = k
+	if mejor >= 0:
+		_amb_pasa(mejor)
+
+
+func _amb_arco(tuyo: bool) -> Vector2:
+	return Vector2(34, 0) if tuyo else Vector2(34, LARGO)
+
+
+func _amb_mover(d: float) -> void:
+	if _amb.is_empty():
+		return
+	var padre := get_parent()
+	if padre != null and "_estado" in padre and str(padre.get("_estado")) != "corriendo":
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	var con := true
+	if _amb_dueno >= 0:
+		con = _amb[_amb_dueno].tuyo
+	elif not _amb_vuelo.is_empty():
+		con = _amb[int(_amb_vuelo.a)].tuyo
+	# La pelota.
+	if not _amb_vuelo.is_empty():
+		_amb_vuelo.t += d
+		var f := clampf(_amb_vuelo.t / _amb_vuelo.dur, 0.0, 1.0)
+		pelota = _amb_vuelo.desde.lerp(_amb_vuelo.hasta, f)
+		if f >= 1.0:
+			_amb_dueno = int(_amb_vuelo.a)
+			_amb_vuelo = {}
+			_amb_decide = randf_range(0.45, 1.1) if _amb_ataca == 0 else 0.35
+	elif _amb_dueno >= 0:
+		var c: Dictionary = _amb[_amb_dueno]
+		var arco := _amb_arco(c.tuyo)
+		var al_arco: float = c.pos.distance_to(arco)
+		var meta := Vector2(lerpf(c.pos.x, 34.0, 0.3), arco.y)
+		var rapidez := 3.2 if _amb_ataca == 0 else 6.0
+		if al_arco > (24.0 if _amb_ataca != 0 else 30.0) and not c.por:
+			c.pos = _dentro_amb(c.pos.move_toward(meta, rapidez * d))
+		pelota = c.pos + (meta - c.pos).normalized() * 0.9
+		_amb_decide -= d
+		if _amb_decide <= 0.0 and _amb_ataca == 0:
+			_amb_decidir()
+	# Los jugadores: el bloque se corre con la pelota.
+	var mas_cerca := -1
+	var mas_cerca_d := INF
+	for k in _amb.size():
+		var a: Dictionary = _amb[k]
+		if a.tuyo != con and not a.por:
+			var dd: float = a.pos.distance_to(pelota)
+			if dd < mas_cerca_d:
+				mas_cerca_d = dd
+				mas_cerca = k
+	for k in _amb.size():
+		var a: Dictionary = _amb[k]
+		if k == _amb_dueno:
+			continue
+		var objetivo: Vector2
+		var vel := 5.0
+		if a.por:
+			var arco := Vector2(34, LARGO - 1.5) if a.tuyo else Vector2(34, 1.5)
+			objetivo = arco + Vector2((pelota.x - 34.0) * 0.12, 0)
+			vel = 3.0
+		elif not _amb_vuelo.is_empty() and k == int(_amb_vuelo.a):
+			objetivo = _amb_vuelo.hasta
+			vel = 7.0
+		elif k == mas_cerca:
+			objetivo = pelota.lerp(_amb_arco(not a.tuyo), 0.04)
+			vel = 5.5
+		else:
+			var empuje := 13.0 if a.tuyo == con else -5.0
+			var hacia := -1.0 if a.tuyo else 1.0
+			objetivo = a.casa + Vector2((pelota.x - 34.0) * 0.3, (pelota.y - LARGO / 2.0) * 0.35 + empuje * hacia)
+			objetivo += Vector2(sin(t * 0.6 + k * 1.7) * 2.0, cos(t * 0.45 + k * 2.3) * 1.5)
+		a.mira = a.mira.lerp(_dentro_amb(objetivo), 1.0 - exp(-2.5 * d))
+		a.pos = a.pos.move_toward(a.mira, vel * d)
+
+
+func _dentro_amb(p: Vector2) -> Vector2:
+	return Vector2(clampf(p.x, 1.5, ANCHO - 1.5), clampf(p.y, 1.0, LARGO - 1.0))
+
+
+## El que tiene la pelota la pasa: casi siempre a un compañero (más hacia
+## adelante); a veces se la quitan (según la posesión).
+func _amb_decidir() -> void:
+	var c: Dictionary = _amb[_amb_dueno]
+	var arco := _amb_arco(c.tuyo)
+	var suya := amb_posesion if c.tuyo else 1.0 - amb_posesion
+	var pierde := randf() < 0.32 * (1.0 - suya) * 2.0
+	var cerca_arco: bool = c.pos.distance_to(arco) < 32.0
+	var mejor := -1
+	var mejor_v := -INF
+	for k in _amb.size():
+		var a: Dictionary = _amb[k]
+		if k == _amb_dueno or a.por:
+			continue
+		var dist: float = a.pos.distance_to(c.pos)
+		if dist < 6.0 or dist > 32.0:
+			continue
+		var es_mio: bool = a.tuyo == c.tuyo
+		if es_mio == pierde:
+			continue  # pierde: solo rivales; si no, solo compañeros
+		var avance: float = c.pos.distance_to(arco) - a.pos.distance_to(arco)
+		var v := -dist * 0.15 + randf() * 6.0
+		if pierde:
+			v = -dist
+		elif cerca_arco:
+			v -= maxf(0.0, avance) * 0.6  # cerca del área: la mueven para atrás
+		else:
+			v += avance * 0.35
+		if v > mejor_v:
+			mejor_v = v
+			mejor = k
+	if mejor < 0:
+		_amb_decide = 0.4
+		return
+	_amb_pasa(mejor)
+
+
+func _amb_pasa(k: int) -> void:
+	var c: Dictionary = _amb[_amb_dueno] if _amb_dueno >= 0 else {}
+	var desde := pelota
+	var hasta: Vector2 = _amb[k].pos
+	if _amb_ataca != 0 and _amb[k].tuyo == (_amb_ataca == 1):
+		# Pase en profundidad: hacia el arco.
+		hasta = hasta.move_toward(_amb_arco(_amb[k].tuyo), 4.0)
+	if not c.is_empty():
+		Mono.accion(c, "patada", _dir_pantalla(hasta - desde))
+	_amb_vuelo = {"desde": desde, "hasta": hasta, "t": 0.0, "dur": maxf(0.25, desde.distance_to(hasta) / 20.0), "a": k}
+	_amb_dueno = -1
+
+
+func _dibujar_ambiente(s: float) -> void:
+	var r := _radio_ficha()
+	for a in _amb:
+		var camiseta: Color = _color_tuyo if a.tuyo else _color_rival
+		var short: Color = _borde_tuyo if a.tuyo else _borde_rival
+		if a.por:
+			camiseta = Color(0.3, 0.85, 0.55) if a.tuyo else Color(0.95, 0.85, 0.2)
+			short = Color(0.05, 0.2, 0.1) if a.tuyo else Color(0.1, 0.1, 0.1)
+		_mono(a, r, camiseta, short, a.tuyo)
+	_vaciar_colas()
+	_pelota(_pelota_en_pantalla(r), s)

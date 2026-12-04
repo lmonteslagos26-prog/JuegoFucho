@@ -3,8 +3,10 @@ extends "res://scripts/jugada_clave.gd"
 ## vista desde arriba (tu arco es el de arriba). Tus defensores y tu portero
 ## se mueven solos; tú solo eliges CUÁNDO meter la entrada:
 ##   - Cuando tu defensor llega al que lleva la pelota, un anillo se cierra
-##     sobre el atacante. Toca la pantalla cuando el anillo está en verde.
-##   - Si tocas antes de tiempo, te pasa o haces falta (tiro libre o penal).
+##     sobre el atacante. Desliza el dedo cuando el anillo está en verde:
+##     tu defensor se barre HACIA DONDE DESLIZAS (izquierda, derecha, lo que
+##     sea). Si la barrida pasa por el atacante, hay entrada; si no, al vacío.
+##   - Si te barres antes de tiempo, te pasa o haces falta (tiro libre o penal).
 ##   - Si no tocas, al cerrarse el anillo el atacante intenta gambetearte.
 ##   - Contra un buen regateador la ventana verde es más corta.
 ## Todo depende de los atributos, la energía, el esfuerzo y el estilo de los
@@ -33,6 +35,7 @@ var _tiro := {}
 var _balon_parado_t := 0.0
 var _balon_parado := {}
 var _estilo_tuyo := 1
+var _barrida := {}  # tu barrida en curso: {k, dir, t, a_tiempo}
 ## Para las pruebas (herramientas/probar_defensa.gd): ventana del anillo actual.
 var ventana := 0.2
 
@@ -117,6 +120,7 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 	_marcas_t = 0.0
 	_tiro = {}
 	_balon_parado = {}
+	_barrida = {}
 	_resultado = {}
 	acciones = {}
 	_mensaje = ""
@@ -167,23 +171,75 @@ func _lleva_pos() -> Vector2:
 # ================================================================ TOQUES
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		if estado == "listo":
-			tocar()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_tocando = true
+			_toque_inicio = event.position
+			_toque_ahora = event.position
+		elif _tocando:
+			_tocando = false
+			var mov: Vector2 = event.position - _toque_inicio
+			if estado == "listo":
+				if mov.length() >= JA.DEF_DESLIZ_MIN_PX:
+					deslizar(_dir_cancha(mov))
+				elif _mensaje == "":
+					_avisar("Desliza el dedo hacia el atacante")
+		accept_event()
+	elif event is InputEventMouseMotion and _tocando:
+		_toque_ahora = event.position
 		accept_event()
 
 
-## Tocaste la pantalla: entrada (a tiempo o no). Fuera de alcance no pasa nada.
-func tocar() -> void:
-	if _anillo_t < 0.0 or _tocado or activo < 0:
-		if _anillo_t < 0.0 and _mensaje == "":
-			_avisar("Espera a que llegue tu defensor")
+## Deslizaste el dedo: tu defensor se barre HACIA DONDE DESLIZASTE (dir va
+## en la cancha). Si la barrida pasa por el atacante con el anillo en verde,
+## puedes robarla; si no apuntas bien, te barres al vacío y quedas en el piso.
+func deslizar(dir: Vector2) -> void:
+	if estado != "listo" or activo < 0 or dir == Vector2.ZERO or not _barrida.is_empty():
 		return
-	_tocado = true
 	var df: Dictionary = defensores[activo]
+	if df.aturdido > 0.0:
+		return
+	var en_verde := _anillo_t >= 0.0 and not _tocado and _anillo_t >= JA.DEF_CICLO - ventana
+	if _anillo_t >= 0.0:
+		_tocado = true
+	_barrida = {"k": activo, "dir": dir.normalized(), "t": JA.DEF_BARRIDA_DUR, "a_tiempo": en_verde}
+	Mono.accion(df, "barrida", _dir_pantalla(dir))
+
+
+## Avanza la barrida: el defensor se tira en línea recta; si toca al
+## atacante, se decide la entrada.
+func _avanzar_barrida(d: float) -> void:
+	var k := int(_barrida.k)
+	var df: Dictionary = defensores[k]
 	var c: Dictionary = atacantes[lleva]
-	var a_tiempo := _anillo_t >= JA.DEF_CICLO - ventana
-	Mono.accion(df, "barrida", _dir_pantalla(c.pos - df.pos))
+	var antes: Vector2 = df.pos
+	df.pos = _dentro(df.pos + _barrida.dir * JA.DEF_BARRIDA_VEL * d)
+	df.mira = df.pos
+	_barrida.t -= d
+	# Toca al atacante si pasa cerca de él en este tramo de la barrida.
+	var punto := Geometry2D.get_closest_point_to_segment(c.pos, antes, df.pos)
+	if punto.distance_to(c.pos) <= JA.DEF_BARRIDA_CONTACTO:
+		var a_tiempo: bool = _barrida.a_tiempo
+		_barrida = {}
+		_entrada(df, c, a_tiempo)
+		return
+	if _barrida.t <= 0.0:
+		_barrida = {}
+		_accion_def(str(df.e.j.id), "entrada_fallida")
+		df.aturdido = JA.DEF_BARRIDA_FALLA
+		_anillo_t = -1.0
+		_avisar("¡Barrida al vacío!")
+		_marcas_t = 0.0
+
+
+## Para las pruebas y para el toque: barrida directo hacia el atacante.
+func tocar() -> void:
+	if activo >= 0 and lleva >= 0:
+		deslizar(atacantes[lleva].pos - defensores[activo].pos)
+
+
+## La barrida llegó al atacante: entrada (a tiempo o no).
+func _entrada(df: Dictionary, c: Dictionary, a_tiempo: bool) -> void:
 	if a_tiempo and randf() < _prob_entrada(df, c):
 		_accion_def(str(df.e.j.id), "entrada")
 		_terminar(false, "¡Entrada limpia de %s!" % df.nombre)
@@ -268,7 +324,10 @@ func _process(delta: float) -> void:
 		"listo":
 			var c: Dictionary = atacantes[lleva]
 			pelota = c.pos + Vector2(0, -0.9)
-			_anillo(d)
+			if not _barrida.is_empty():
+				_avanzar_barrida(d)
+			if estado == "listo":
+				_anillo(d)
 			if estado == "listo":
 				_robos_companeros()
 			if estado == "listo":
@@ -480,7 +539,7 @@ func _repartir_marcas() -> void:
 			if t < mejor_t:
 				mejor_t = t
 				mejor = k
-		if mejor != activo:
+		if mejor != activo and _barrida.is_empty():
 			activo = mejor
 			_anillo_t = -1.0
 	var libres := []
@@ -518,7 +577,7 @@ func _mover_defensores(d: float) -> void:
 		var df: Dictionary = defensores[k]
 		df.aturdido = maxf(0.0, df.aturdido - d)
 		df.intento = maxf(0.0, df.intento - d)
-		if df.aturdido > 0.0 or estado == "parado":
+		if df.aturdido > 0.0 or estado == "parado" or (not _barrida.is_empty() and k == int(_barrida.k)):
 			continue
 		var vel := _velocidad(df.e, true)
 		if k == activo and lleva >= 0 and estado == "listo":
@@ -775,6 +834,13 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		_mono(df, r, _color_tuyo, _borde_tuyo, false, "festejo" if gana else ("tirado" if df.aturdido > 0.0 else ""))
 		_nombre(p, r, df.nombre, k == activo)
 	_vaciar_colas()
+	# Barrida que estás apuntando con el dedo: flecha desde tu defensor.
+	if _tocando and estado == "listo" and activo >= 0 and _barrida.is_empty() \
+			and _toque_ahora.distance_to(_toque_inicio) >= JA.DEF_DESLIZ_MIN_PX:
+		var desde := _a_pantalla(defensores[activo].pos)
+		var dir := _dir_cancha(_toque_ahora - _toque_inicio).normalized()
+		var largo := maxf(90.0, (JA.DEF_BARRIDA_VEL * JA.DEF_BARRIDA_DUR + JA.DEF_BARRIDA_CONTACTO) * s)
+		_flecha(desde, desde + _dir_pantalla(dir) * largo, Color(VERDE, 0.95), 7.0)
 	_pelota(_pelota_en_pantalla(r), s)
 	_dibujar_tiempo(s, tiempo / JA.DEF_DURACION)
 	var color := Color.WHITE
