@@ -74,13 +74,17 @@ func mostrar(r: Dictionary) -> void:
 				22, DORADO, HORIZONTAL_ALIGNMENT_CENTER))
 			col.add_child(banda)
 
-	# Los dos equipos, uno al lado del otro; cada uno en dos columnas para
-	# que se vean todos los jugadores sin desplazar.
+	# Los dos equipos lado a lado, cada uno en una sola lista hacia abajo
+	# (como una alineación de Champions). Si no cabe, se desliza.
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
 	var equipos := HBoxContainer.new()
 	equipos.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	equipos.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	equipos.add_theme_constant_override("separation", 12)
-	col.add_child(equipos)
+	equipos.alignment = BoxContainer.ALIGNMENT_CENTER
+	equipos.add_theme_constant_override("separation", 24)
+	scroll.add_child(equipos)
 	equipos.add_child(_equipo(club_l, notas_l))
 	equipos.add_child(_equipo(club_v, notas_v))
 
@@ -142,10 +146,10 @@ func _etiqueta(texto: String, tam: int, color: Color, alinear := HORIZONTAL_ALIG
 func _equipo(club: String, notas: Array) -> Control:
 	var color_club := Color(str(Juego.datos_club(club).get("color", "#FFFFFF"))).lightened(0.25)
 	var t := Estilo.tarjeta(null, club.to_upper(), Callable(), false, color_club, 18)
-	t[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t[0].custom_minimum_size = Vector2(520, 0)
 	t[2].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var caja: VBoxContainer = t[1]
-	caja.add_theme_constant_override("separation", 4)
+	caja.add_theme_constant_override("separation", 3)
 	var titulares := []
 	var cambios := []
 	for i in notas.size():
@@ -154,30 +158,13 @@ func _equipo(club: String, notas: Array) -> Control:
 		var oa: int = ORDEN.get(a[0].grupo, 4)
 		var ob: int = ORDEN.get(b[0].grupo, 4)
 		return oa < ob or (oa == ob and a[1] < b[1]))
-	caja.add_child(_grilla(titulares))
+	for x in titulares:
+		caja.add_child(_fila(x[0]))
 	if not cambios.is_empty():
 		caja.add_child(_etiqueta("Entraron", 15, Color(0.6, 0.64, 0.7), HORIZONTAL_ALIGNMENT_CENTER))
-		caja.add_child(_grilla(cambios))
+		for c in cambios:
+			caja.add_child(_fila(c[0]))
 	return t[0]
-
-
-## Jugadores en dos columnas (llenando de arriba abajo, columna por columna).
-func _grilla(lista: Array) -> GridContainer:
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 6)
-	g.add_theme_constant_override("v_separation", 3)
-	var mitad := ceili(lista.size() / 2.0)
-	for k in mitad:
-		for c in 2:
-			var i := k + c * mitad
-			if i < lista.size():
-				var f := _fila(lista[i][0])
-				f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				g.add_child(f)
-			else:
-				g.add_child(Control.new())
-	return g
 
 
 func _fila(n: Dictionary) -> Control:
@@ -187,8 +174,8 @@ func _fila(n: Dictionary) -> Control:
 	estilo.set_corner_radius_all(8)
 	estilo.content_margin_left = 6
 	estilo.content_margin_right = 6
-	estilo.content_margin_top = 2
-	estilo.content_margin_bottom = 2
+	estilo.content_margin_top = 1
+	estilo.content_margin_bottom = 1
 	panel.add_theme_stylebox_override("panel", estilo)
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 8)
@@ -232,7 +219,7 @@ class Nota extends Control:
 	var valor := 6.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(46, 28)
+		custom_minimum_size = Vector2(44, 24)
 
 	## Color de la nota, como en las webs de estadísticas.
 	static func color_nota(v: float) -> Color:
@@ -256,7 +243,7 @@ class Nota extends Control:
 		draw_style_box(caja, r)
 		var fuente := get_theme_default_font()
 		var texto := "%.1f" % valor
-		var tam := 18
+		var tam := 17
 		var ancho := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 		var alto := fuente.get_ascent(tam) - fuente.get_descent(tam)
 		draw_string(fuente, Vector2((size.x - ancho) / 2.0, (size.y + alto) / 2.0), texto,
