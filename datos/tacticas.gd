@@ -114,26 +114,27 @@ const ENERGIA_POR_EDAD := 0.03
 
 ## Recuperación POR DÍA de descanso: un fijo más una parte de lo que le
 ## falta. Los jóvenes recuperan más rápido, los veteranos más lento.
-## Una semana (7 días) recupera ~4 puntos + 38% de lo que falta.
+## Una semana (7 días) recupera ~5 puntos + 48% de lo que falta.
 ## Con partidos entre semana (copas, Champions) hay solo 3-4 días entre
 ## partido y partido: se recupera la mitad y rotar se vuelve obligatorio.
 const RECUPERACION_FIJA_DIA := 0.7
-const RECUPERACION_PARTE_DIA := 0.066
+const RECUPERACION_PARTE_DIA := 0.09
 ## Días entre jornadas de liga (fin de semana a fin de semana).
 const DIAS_ENTRE_JORNADAS := 7
 ## Con esto, un titular que juega todos los partidos completos llega así:
-##   1º partido 100 · 2º ~87 · 3º ~78 · 4º ~73 · 5º ~70 ... y se queda en ~65.
-## Descansando una jornada vuelve a ~82; dos jornadas, a ~93.
-## Resultado: cada 3-5 partidos conviene darle descanso a un titular (antes
-## si el suplente es casi tan bueno). La IA hace lo mismo.
+##   1º partido 100 · 2º ~89 · 3º ~84 · 4º ~81 ... y se queda en ~78.
+## Descansando una jornada vuelve a ~92; dos jornadas, a 100.
+## Con una jornada por semana se aguanta; con partidos entre semana (copas,
+## Champions) rotar es obligatorio. La IA hace lo mismo (ver IA_PREVISION).
+## (Antes se recuperaba menos y los grandes, con Champions, llegaban fundidos
+## a mitad de temporada: el campeón de la Premier no pasaba de ~77 puntos.)
 
 ## Rendimiento según la energía media durante el partido (en puntos):
 ## pierde PENAL_ENERGIA por cada punto bajo 95, y cuando baja de 72
 ## cae mucho más rápido (cuadrático).
-##   media del partido 86 (fresco) → -1 · 75 → -2,4 · 62 → -6 · 55 → -10,6 · 50 → -15
-## Un titular que juega todo (media ~51) rinde como si tuviera 14 puntos menos.
+##   media del partido 86 (fresco) → -0,8 · 75 → -1,8 · 62 → -5 · 55 → -9,4 · 50 → -13,7
 const ENERGIA_SIN_PENAL := 95.0
-const PENAL_ENERGIA := 0.12
+const PENAL_ENERGIA := 0.09
 const ENERGIA_CRITICA := 72.0
 const PENAL_ENERGIA_CRITICA := 0.02
 
@@ -163,6 +164,12 @@ const DURACION_LESION := [[0.55, 1, 2], [0.32, 3, 6], [0.13, 8, 20]]
 ## Si su 11 llega muy cansado (energía media bajo esto), baja el esfuerzo.
 const IA_ENERGIA_BAJA := 64.0
 const IA_PROB_ESFUERZO_ALTO := 0.25
+## La IA rota pensando en lo que viene: un jugador con menos de
+## IA_ENERGIA_ROTAR de energía cuenta IA_PREVISION puntos menos por cada
+## punto que le falta. Así los grandes (liga + copas + Champions) no llegan
+## fundidos a mitad de temporada y el campeón suma 85-95 puntos.
+const IA_ENERGIA_ROTAR := 80.0
+const IA_PREVISION := 0.35
 ## Diferencia de nivel (puntos) para que se encierre o salga a atacar.
 const IA_DIFERENCIA_ESTILO := 3.5
 

@@ -3,7 +3,8 @@ extends Control
 ## cancha se abre para que juegues la jugada (scripts/jugada_clave.gd).
 ## Cuántas ocasiones tienes sale de los goles esperados del partido (tu
 ## plantilla, energía, formación, esfuerzo y estilo contra los del rival).
-## Los goles del rival por ahora se simulan (su IA viene después).
+## Los goles del rival por ahora se simulan; en tus jugadas la defensa
+## rival tiene IA (ver jugada_clave.gd).
 ## Al final avisa con "terminado": {} si simulaste todo sin jugar, o el
 ## partido jugado para Juego.partido_jugado.
 
@@ -84,7 +85,7 @@ func _armar() -> void:
 	_cancha.terminada.connect(_al_terminar_jugada)
 	col.add_child(_cancha)
 	_ayuda = _etiqueta(20, Color(0.8, 0.82, 0.86))
-	_ayuda.text = "Toca a un compañero: pase\nArrastra al que tiene la pelota: regate (sale al lado contrario)\nDesliza hacia el arco: tiro"
+	_ayuda.text = "Toca a un compañero: pase\nArrastra al que tiene la pelota: regate (sale al lado contrario)\nDesliza hacia el arco: tiro (suave si sale el portero: vaselina)"
 	col.add_child(_ayuda)
 	_relato = _etiqueta(22, Color(0.9, 0.9, 0.9))
 	_relato.custom_minimum_size = Vector2(0, 96)

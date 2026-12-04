@@ -23,7 +23,8 @@ const GOLES_COMPARTIDOS := 0.2
 const SENSIBILIDAD := 0.07
 ## Por liga: la Championship es más pareja que la Premier (cualquiera le
 ## gana a cualquiera), así que ahí la diferencia de nivel pesa menos.
-const SENSIBILIDAD_LIGA := {"championship": 0.8}
+## En la Premier pesa más: los grandes ganan más seguido (campeón de 80-95 puntos).
+const SENSIBILIDAD_LIGA := {"championship": 0.8, "premier": 1.25}
 ## Qué tanto cambia un equipo de un día a otro (días buenos y malos).
 const VARIACION_DIA := 0.10
 ## 3 de cada 4 goles tienen asistencia.

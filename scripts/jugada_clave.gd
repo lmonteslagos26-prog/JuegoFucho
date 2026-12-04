@@ -7,8 +7,9 @@ extends Control
 ##   - Desliza el dedo hacia el arco: tiro (más rápido = más fuerte).
 ## Qué tan bien salen los pases, regates y tiros depende de los atributos
 ## de cada jugador, su energía, si juega en su puesto, el esfuerzo y la
-## formación (que decide dónde está cada uno). Los rivales por ahora son
-## simples: presiona el más cercano y el resto se mueve poco.
+## formación (que decide dónde está cada uno). La defensa rival tiene IA
+## (presiona, marca, corta pases, tapa tiros y el portero achica o sale):
+## ver _repartir() y _mover_rivales(), y los números en datos/jugadas.gd.
 ## Al terminar avisa con "terminada" ({gol, goleador, asistente, texto}).
 
 signal terminada(resultado: Dictionary)
@@ -29,7 +30,7 @@ const DORADO := Color(0.961, 0.773, 0.259)
 ## "espera" (sin jugada), "listo", "pase", "regate", "tiro", "fin"
 var estado := "espera"
 var tuyos: Array = []  # {pos, casa, e, nombre}
-var rivales: Array = []  # {pos, casa, e, por, aturdido}
+var rivales: Array = []  # {pos, casa, mira, e, q, reac, aturdido}
 var portero: Dictionary = {}
 var con_pelota := -1  # índice en tuyos
 var pelota := Vector2(34, 30)
@@ -65,6 +66,16 @@ var _toque_tiempo := 0.0
 var _tocando := false
 var _arrastrando := false
 var _receptor := -1
+# IA rival
+var _estilo_rival := 1
+var _esfuerzo_idx_rival := 1
+var _roles := {}  # índice de rival -> {tipo: presion/encierra/marca/cubre, a: índice de tuyo}
+var _repartir_t := 0.0
+var _presiona := -1
+var _intentaron := {}  # rivales que ya se tiraron a cortar este pase
+var _pasador_e: Dictionary = {}
+var _portero_sale := false
+var _portero_vuela := Vector2.ZERO  # hacia dónde se tira en un tiro
 
 
 func _ready() -> void:
@@ -86,6 +97,8 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 		_borde_rival = Color(0.1, 0.1, 0.1) if _color_tuyo.get_luminance() < 0.5 else Color(0.9, 0.9, 0.9)
 	_esfuerzo_tuyo = float(T.ESFUERZO[int(eq_tuyo.plan.esfuerzo)].puntos)
 	_esfuerzo_rival = float(T.ESFUERZO[int(eq_rival.plan.esfuerzo)].puntos)
+	_esfuerzo_idx_rival = clampi(int(eq_rival.plan.esfuerzo), 0, 2)
+	_estilo_rival = clampi(int(eq_rival.plan.get("estilo", 1)), 0, 2)
 	var form_t: Array = Juego.tacticas.formacion(eq_tuyo.plan.formacion).lugares
 	var form_r: Array = Juego.tacticas.formacion(eq_rival.plan.formacion).lugares
 	# Cada jugada empieza un poco distinta: el bloque se corre de lado y de fondo.
@@ -121,23 +134,33 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 		var e: Dictionary = eq_rival.a[i]
 		var lugar: Array = _lugar_de(form_r, e.rol, i)
 		if e.rol == "POR":
-			portero = {"pos": Vector2(34, 1.2), "casa": Vector2(34, 1.2), "e": e, "por": true, "aturdido": 0.0}
+			portero = {"pos": Vector2(34, 1.2), "casa": Vector2(34, 1.2), "mira": Vector2(34, 1.2), "e": e, "por": true, "aturdido": 0.0}
 			continue
 		if float(lugar[2]) < 0.45 or rivales.size() >= 7:
 			continue
 		var pos := Vector2((1.0 - float(lugar[1])) * ANCHO, (1.0 - float(lugar[2])) * 62.0 - 2.0)
 		pos.x += corrida.x * 0.6
+		# Su estilo: defensivo se mete atrás y se cierra; ofensivo adelanta la línea.
+		pos.y += JA.ESTILO_LINEA[_estilo_rival]
+		pos.x = lerpf(pos.x, 34.0, JA.ESTILO_CERRADO[_estilo_rival])
 		pos += Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
-		rivales.append({"pos": _dentro(pos), "casa": _dentro(pos), "e": e, "por": false, "aturdido": 0.0})
+		var q := _calidad(_atributo(e, 4, false))
+		rivales.append({"pos": _dentro(pos), "casa": _dentro(pos), "mira": _dentro(pos), "e": e, "por": false,
+			"aturdido": 0.0, "q": q, "reac": lerpf(JA.IA_REACCION_MALO, JA.IA_REACCION_BUENO, q)})
 	var dueno: Vector2 = tuyos[con_pelota].pos
 	for r in rivales:
 		if r.pos.distance_to(dueno) < 5.0:
 			var lejos: Vector2 = (r.pos - dueno).normalized() if r.pos != dueno else Vector2.UP
 			r.pos = _dentro(dueno + lejos * 5.0)
 			r.casa = r.pos
+			r.mira = r.pos
 	pelota = dueno + Vector2(0, -0.9)
 	tiempo = JA.DURACION
 	_ultimo_pasador = ""
+	_roles = {}
+	_repartir_t = 0.0
+	_presiona = -1
+	_portero_sale = false
 	_resultado = {}
 	acciones = {}
 	_mensaje = ""
@@ -293,52 +316,29 @@ func _pasar(i: int) -> void:
 	var error := (JA.ERROR_PASE_BASE + d * JA.ERROR_PASE_POR_METRO * (1.5 - q))
 	var llega: Vector2 = _dentro(hacia + Vector2(randfn(0.0, error), randfn(0.0, error)))
 	var alcance: float = JA.ALCANCE_CONTROL + (_atributo(receptor.e, 0, true) - 70.0) * 0.02
-	# ¿Lo corta un defensor?
-	var corte := -1
-	var corte_t := 2.0
-	for k in rivales.size():
-		var r: Dictionary = rivales[k]
-		if r.aturdido > 0.0:
-			continue
-		var punto := Geometry2D.get_closest_point_to_segment(r.pos, desde, llega)
-		var t := (punto - desde).length() / maxf(0.1, d)
-		if t < 0.08 or t > 0.97:
-			continue
-		var dist: float = r.pos.distance_to(punto)
-		if dist > JA.RADIO_CORTE:
-			continue
-		var p := clampf(JA.CORTE_BASE + (_atributo(r.e, 4, false) - _atributo(pasador.e, 2, true)) * JA.CORTE_POR_PUNTO
-			- dist * 0.2, 0.05, 0.85)
-		if randf() < p and t < corte_t:
-			corte = k
-			corte_t = t
+	# Los defensores cortan en vivo mientras la pelota viaja (_cortes_en_vuelo).
 	estado = "pase"
 	_receptor = i
+	_pasador_e = pasador.e
+	_intentaron = {}
+	_repartir_t = 0.0
 	_vuelo_desde = pelota
 	var velocidad := 15.0 + _atributo(pasador.e, 2, true) * 0.06
-	if corte >= 0:
-		_vuelo_hasta = desde.lerp(llega, corte_t)
-		_vuelo_dur = maxf(0.15, desde.distance_to(_vuelo_hasta) / velocidad)
-		var nombre_corte := _apellido(str(rivales[corte].e.j.nombre))
-		var id_corte := str(pasador.e.j.id)
-		_al_llegar = func():
-			_accion(id_corte, "pase_malo")
-			_terminar(false, "%s cortó el pase" % nombre_corte)
-	else:
-		_vuelo_hasta = llega
-		_vuelo_dur = maxf(0.2, d / velocidad)
-		var controla: bool = llega.distance_to(hacia) <= alcance
-		var nombre_pasador: String = str(pasador.e.j.id)
-		_al_llegar = func():
-			_accion(nombre_pasador, "pase" if controla else "pase_malo")
-			if controla:
-				con_pelota = i
-				_ultimo_pasador = nombre_pasador
-				tuyos[i].pos = llega
-				pelota = llega + Vector2(0, -0.9)
-				estado = "listo"
-			else:
-				_terminar(false, "Pase impreciso: la pelota se fue")
+	_vuelo_hasta = llega
+	_vuelo_dur = maxf(0.2, d / velocidad)
+	var controla: bool = llega.distance_to(hacia) <= alcance
+	var nombre_pasador: String = str(pasador.e.j.id)
+	_al_llegar = func():
+		_accion(nombre_pasador, "pase" if controla else "pase_malo")
+		if controla:
+			con_pelota = i
+			_ultimo_pasador = nombre_pasador
+			tuyos[i].pos = llega
+			pelota = llega + Vector2(0, -0.9)
+			estado = "listo"
+			_repartir_t = 0.0
+		else:
+			_terminar(false, "Pase impreciso: la pelota se fue")
 	_vuelo_t = 0.0
 	queue_redraw()
 
@@ -372,7 +372,8 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 		if r.aturdido > 0.0:
 			continue
 		var punto := Geometry2D.get_closest_point_to_segment(r.pos, desde, destino)
-		if r.pos.distance_to(punto) < JA.RADIO_BLOQUEO and punto.distance_to(desde) > 1.5 and randf() < JA.PROB_BLOQUEO:
+		var prob_tapa: float = JA.PROB_BLOQUEO * (0.7 + 0.6 * float(r.q))
+		if r.pos.distance_to(punto) < JA.RADIO_BLOQUEO and punto.distance_to(desde) > 1.5 and randf() < prob_tapa:
 			tapa = k
 			destino = punto
 			break
@@ -383,20 +384,32 @@ func _tirar(direccion: Vector2, potencia: float) -> void:
 	elif x_final < PALO_IZQ or x_final > PALO_DER:
 		texto = "¡Afuera, cerca del palo!" if absf(x_final - 34.0) < 5.5 else "Tiro desviado"
 	else:
-		# 2) El portero: alcanza según su calidad y el tiempo que tiene.
-		var vuelo := d / velocidad
+		# 2) El portero: alcanza según su calidad, dónde está parado (si se
+		# adelantó, achica el ángulo pero tiene menos tiempo) y si está en el piso.
+		var kp: Vector2 = portero.get("pos", Vector2(34, 1.2))
 		var qp := _calidad(_valor_portero())
+		var ky := clampf(kp.y, 0.0, desde.y - 0.5)
+		var cruce := Vector2(lerpf(desde.x, x_final, (desde.y - ky) / maxf(0.5, desde.y)), ky)
+		var vuelo := desde.distance_to(cruce) / velocidad
 		var alcance := JA.PORTERO_BASE + qp * JA.PORTERO_CALIDAD \
 			+ vuelo * (JA.PORTERO_REACCION + qp * JA.PORTERO_REACCION_CALIDAD)
-		var dx := absf(x_final - float(portero.get("pos", Vector2(34, 1)).x))
+		var dx := absf(cruce.x - kp.x)
 		var ataja := dx < alcance * 0.6 or (dx < alcance and randf() < 0.5)
+		var vaselina := potencia < JA.VASELINA_POTENCIA and kp.y > 3.5 and desde.distance_to(kp) < 12.0
+		if portero.is_empty() or float(portero.get("aturdido", 0.0)) > 0.0:
+			ataja = false
+		elif vaselina:
+			ataja = randf() < JA.VASELINA_ATAJA
+		_portero_vuela = cruce if ataja else kp.move_toward(cruce, alcance)
 		if ataja:
 			texto = "¡Atajada del portero!"
 			destino = Vector2(x_final, 0.8)
 		else:
 			gol = true
-			texto = "¡GOL de %s!" % _apellido(str(tirador.e.j.nombre))
+			texto = ("¡Vaselina! GOL de %s" if vaselina else "¡GOL de %s!") % _apellido(str(tirador.e.j.nombre))
 			destino = Vector2(x_final, -1.6)
+	if tapa >= 0 or texto.begins_with("¡Por") or texto.begins_with("¡Afuera") or texto.begins_with("Tiro"):
+		_portero_vuela = portero.get("pos", Vector2(34, 1.2))
 	estado = "tiro"
 	_vuelo_desde = pelota
 	_vuelo_hasta = destino
@@ -458,6 +471,9 @@ func _process(delta: float) -> void:
 		_vuelo_t += delta
 		var t := clampf(_vuelo_t / _vuelo_dur, 0.0, 1.0)
 		pelota = _vuelo_desde.lerp(_vuelo_hasta, t)
+		if estado == "pase" and _cortes_en_vuelo(t):
+			queue_redraw()
+			return
 		if t >= 1.0:
 			var al_llegar := _al_llegar
 			_al_llegar = Callable()
@@ -484,52 +500,253 @@ func _mover_tuyos(delta: float) -> void:
 			continue
 		var e: Dictionary = tuyos[i]
 		var objetivo: Vector2 = e.casa + Vector2(sin(t * 0.6 + i * 1.7) * 3.0, cos(t * 0.45 + i) * 2.0)
+		# Se despegan de su marcador buscando espacio para recibir.
+		var marca := _rival_mas_cerca(e.pos)
+		if marca >= 0:
+			var d: float = rivales[marca].pos.distance_to(e.pos)
+			if d < 4.5 and d > 0.01:
+				objetivo += (e.pos - rivales[marca].pos).normalized() * (4.5 - d) * 1.2
 		if estado == "pase" and i == _receptor:
 			objetivo = _vuelo_hasta
 		e.pos = e.pos.move_toward(_dentro(objetivo), _velocidad(e.e, true) * delta * (1.6 if i == _receptor else 0.6))
 
 
+func _rival_mas_cerca(p: Vector2) -> int:
+	var mejor := -1
+	var mejor_d := INF
+	for k in rivales.size():
+		var d: float = rivales[k].pos.distance_to(p)
+		if rivales[k].aturdido <= 0.0 and d < mejor_d:
+			mejor_d = d
+			mejor = k
+	return mejor
+
+
+## IA: reparte a los defensores. Uno presiona al que tiene la pelota, otro lo
+## encierra si está cerca del área (o siempre con esfuerzo alto), los demás
+## marcan a tus jugadores más peligrosos (los más cerca del arco) y los que
+## sobran cubren el camino entre la pelota y el arco.
+func _repartir() -> void:
+	_roles = {}
+	_presiona = -1
+	if tuyos.is_empty() or con_pelota < 0:
+		return
+	var dueno: Vector2 = tuyos[con_pelota].pos if estado != "pase" else _vuelo_hasta
+	var libres := []
+	for k in rivales.size():
+		if rivales[k].aturdido <= 0.0:
+			libres.append(k)
+	if libres.is_empty():
+		return
+	# 1) Presión: el que llega antes (cerca y rápido).
+	libres.sort_custom(func(a, b): return _llega_en(a, dueno) < _llega_en(b, dueno))
+	if estado != "pase":
+		_presiona = libres[0]
+		_roles[_presiona] = {"tipo": "presion", "a": con_pelota}
+		libres.remove_at(0)
+		var cerca_del_arco := dueno.distance_to(Vector2(34, 0)) < JA.DOBLE_PRESION_ZONA
+		if not libres.is_empty() and (cerca_del_arco or _esfuerzo_idx_rival == 2) \
+				and rivales[libres[0]].pos.distance_to(dueno) < 12.0:
+			_roles[libres[0]] = {"tipo": "encierra", "a": con_pelota}
+			libres.remove_at(0)
+	# 2) Marcas: tus jugadores sin pelota, del más peligroso al menos.
+	var atacantes := []
+	for i in tuyos.size():
+		if i != con_pelota or estado == "pase":
+			atacantes.append(i)
+	atacantes.sort_custom(func(a, b): return tuyos[a].pos.distance_to(Vector2(34, 0)) < tuyos[b].pos.distance_to(Vector2(34, 0)))
+	for i in atacantes:
+		if libres.is_empty():
+			break
+		var mejor := 0
+		for n in libres.size():
+			if rivales[libres[n]].pos.distance_to(tuyos[i].pos) < rivales[libres[mejor]].pos.distance_to(tuyos[i].pos):
+				mejor = n
+		_roles[libres[mejor]] = {"tipo": "marca", "a": i}
+		libres.remove_at(mejor)
+	# 3) Los que sobran cubren.
+	var n := 0
+	for k in libres:
+		_roles[k] = {"tipo": "cubre", "a": n}
+		n += 1
+
+
+func _llega_en(k: int, punto: Vector2) -> float:
+	return rivales[k].pos.distance_to(punto) / maxf(1.0, _velocidad(rivales[k].e, false))
+
+
+## A dónde quiere ir cada defensor según su papel.
+func _objetivo_rival(k: int) -> Array:
+	var r: Dictionary = rivales[k]
+	var arco := Vector2(34, 0)
+	var rol: Dictionary = _roles.get(k, {"tipo": "cubre", "a": 0})
+	var base_presion: float = JA.PRESION_VELOCIDAD + JA.PRESION_POR_ESFUERZO[_esfuerzo_idx_rival]
+	var dueno: Vector2 = tuyos[con_pelota].pos
+	# Durante un pase: el que está cerca de la trayectoria va a cortarla; el
+	# marcador del receptor va a disputarla.
+	if estado == "pase":
+		var punto := Geometry2D.get_closest_point_to_segment(r.pos, pelota, _vuelo_hasta)
+		if r.pos.distance_to(punto) < JA.ANTICIPA_RADIO * (0.6 + 0.6 * float(r.q)):
+			return [punto, 1.0]
+		if rol.tipo == "marca" and int(rol.a) == _receptor:
+			return [_vuelo_hasta, 0.9]
+	match str(rol.tipo):
+		"presion":
+			# Llega por el lado del arco; uno bueno se anticipa al regate.
+			var a_donde := dueno
+			if estado == "regate":
+				a_donde = dueno.lerp(_regate_destino, 0.25 + 0.4 * float(r.q))
+			return [a_donde + (arco - a_donde).normalized() * 0.6, base_presion]
+		"encierra":
+			var lado := (arco - dueno).normalized()
+			return [dueno + lado * JA.ENCIERRA_DISTANCIA, base_presion * 0.9]
+		"marca":
+			var a: Vector2 = tuyos[int(rol.a)].pos
+			var dir := ((arco - a).normalized() * (1.0 - JA.MARCA_LINEA) + (pelota - a).normalized() * JA.MARCA_LINEA).normalized()
+			return [a + dir * lerpf(JA.MARCA_LEJOS, JA.MARCA_CERCA, float(r.q)), JA.MARCA_VELOCIDAD]
+		_:
+			# Cubre: entre la pelota y el arco, repartidos de lado.
+			var lado_x := (float(rol.a) - 0.5) * 6.0
+			var p := arco.lerp(pelota, 0.45) + Vector2(lado_x, 0)
+			return [p, JA.COBERTURA_VELOCIDAD]
+
+
 func _mover_rivales(delta: float) -> void:
-	var presiona := -1
-	var cerca := INF
+	_repartir_t -= delta
+	if _repartir_t <= 0.0 and (estado == "listo" or estado == "regate" or estado == "pase"):
+		_repartir()
+		_repartir_t = JA.IA_RECALCULO
+	var respiro := tiempo > JA.DURACION - JA.IA_INICIO
 	for k in rivales.size():
 		var r: Dictionary = rivales[k]
 		r.aturdido = maxf(0.0, r.aturdido - delta)
-		var d: float = r.pos.distance_to(pelota)
-		if r.aturdido <= 0.0 and d < cerca:
-			cerca = d
-			presiona = k
-	for k in rivales.size():
-		var r: Dictionary = rivales[k]
 		if r.aturdido > 0.0:
 			continue
-		var objetivo: Vector2 = r.casa + (pelota - r.casa) * JA.ATRACCION_PELOTA
-		var factor := 0.5
-		if k == presiona and estado != "tiro":
-			objetivo = pelota
-			factor = JA.PRESION_VELOCIDAD
-		r.pos = r.pos.move_toward(objetivo, _velocidad(r.e, false) * factor * delta)
-	if not portero.is_empty():
-		var x := clampf(34.0 + (pelota.x - 34.0) * 0.25, PALO_IZQ + 0.8, PALO_DER - 0.8)
-		portero.pos = portero.pos.move_toward(Vector2(x, 1.2), 3.0 * delta)
+		var objetivo: Vector2 = r.casa
+		var factor := 0.3
+		if estado != "tiro" and estado != "fin":
+			var o: Array = _objetivo_rival(k)
+			objetivo = o[0]
+			factor = o[1]
+		if respiro:
+			factor *= JA.IA_INICIO_VELOCIDAD
+		# No ve todo al instante: corrige hacia dónde va según qué tan bueno es.
+		r.mira = r.mira.lerp(objetivo, 1.0 - exp(-float(r.reac) * delta))
+		r.pos = r.pos.move_toward(_dentro(r.mira), _velocidad(r.e, false) * factor * delta)
+	# No se amontonan.
+	for k in rivales.size():
+		for m in range(k + 1, rivales.size()):
+			var d: Vector2 = rivales[m].pos - rivales[k].pos
+			if d.length() < 1.8 and d.length() > 0.01:
+				var empuje := d.normalized() * (1.8 - d.length()) * 0.5
+				rivales[k].pos -= empuje
+				rivales[m].pos += empuje
+	_mover_portero(delta)
 
 
-## Un defensor que llega a tu jugador intenta quitarle la pelota.
+## Portero: se para entre la pelota y el centro del arco y se adelanta para
+## achicar cuando la pelota se acerca. Si quedas solo frente a él en el área,
+## sale a taparte. En un tiro se tira hacia donde va la pelota.
+func _mover_portero(delta: float) -> void:
+	if portero.is_empty():
+		return
+	if portero.aturdido > 0.0:
+		portero.aturdido = maxf(0.0, portero.aturdido - delta)
+		return
+	var arco := Vector2(34, 0)
+	var qp := _calidad(_valor_portero())
+	if estado == "tiro":
+		portero.pos = portero.pos.move_toward(_portero_vuela, (6.0 + 3.0 * qp) * delta)
+		return
+	var objetivo: Vector2
+	var vel := JA.PORTERO_VELOCIDAD + 2.0 * qp
+	if (estado == "listo" or estado == "regate") and _mano_a_mano():
+		if not _portero_sale and _mensaje == "":
+			_avisar("¡Sale el portero!")
+		_portero_sale = true
+		objetivo = tuyos[con_pelota].pos
+		vel = JA.PORTERO_VELOCIDAD_SALIDA + 1.5 * qp
+	else:
+		_portero_sale = false
+		var foco := _vuelo_hasta if estado == "pase" else pelota
+		var dist := foco.distance_to(arco)
+		var salida := clampf((32.0 - dist) / 22.0, 0.0, 1.0) * lerpf(JA.PORTERO_SALIDA_MIN, JA.PORTERO_SALIDA_MAX, qp)
+		objetivo = arco + (foco - arco).normalized() * (1.2 + salida)
+		objetivo.y = maxf(objetivo.y, 0.8)
+		# No se cierra del todo al palo: deja algo de arco para el tiro cruzado.
+		objetivo.x = clampf(34.0 + (objetivo.x - 34.0) * JA.PORTERO_CIERRA, PALO_IZQ + 0.8, PALO_DER - 0.8)
+	portero.mira = portero.mira.lerp(objetivo, 1.0 - exp(-(3.0 + 4.0 * qp) * delta))
+	portero.pos = portero.pos.move_toward(portero.mira, vel * delta)
+
+
+## ¿Tu jugador quedó solo frente al portero dentro del área?
+func _mano_a_mano() -> bool:
+	var p: Vector2 = tuyos[con_pelota].pos
+	if p.y > 14.0 or absf(p.x - 34.0) > 14.0:
+		return false
+	var arco := Vector2(34, 0)
+	for r in rivales:
+		if r.aturdido > 0.0:
+			continue
+		var punto := Geometry2D.get_closest_point_to_segment(r.pos, p, arco)
+		if r.pos.distance_to(punto) < 3.0 and punto.distance_to(p) > 0.5:
+			return false
+	return true
+
+
+## Mientras la pelota viaja en un pase, el defensor (o el portero) que la
+## tiene cerca se tira a cortarla, una vez por pase. Devuelve true si la cortó.
+func _cortes_en_vuelo(avance: float) -> bool:
+	if avance < 0.12:
+		return false
+	for k in rivales.size():
+		var r: Dictionary = rivales[k]
+		if r.aturdido > 0.0 or _intentaron.has(k):
+			continue
+		var dist: float = r.pos.distance_to(pelota)
+		if dist > JA.RADIO_CORTE:
+			continue
+		_intentaron[k] = true
+		var p := clampf(JA.CORTE_BASE + (_atributo(r.e, 4, false) - _atributo(_pasador_e, 2, true)) * JA.CORTE_POR_PUNTO
+			- dist * 0.2, 0.05, 0.85)
+		if randf() < p:
+			_cortar(_apellido(str(r.e.j.nombre)) + " cortó el pase")
+			return true
+		r.aturdido = JA.CORTE_FALLIDO
+	if not portero.is_empty() and portero.aturdido <= 0.0 and not _intentaron.has("por") \
+			and pelota.y < 16.5 and portero.pos.distance_to(pelota) < JA.RADIO_CORTE + 0.4:
+		_intentaron["por"] = true
+		if randf() < JA.PORTERO_CORTE + 0.3 * _calidad(_valor_portero()):
+			_cortar("El portero se quedó con el pase")
+			return true
+	return false
+
+
+func _cortar(texto: String) -> void:
+	_al_llegar = Callable()
+	_accion(str(_pasador_e.j.id), "pase_malo")
+	_terminar(false, texto)
+
+
+## Un defensor que llega a tu jugador intenta quitarle la pelota. El portero,
+## si salió a taparte, también: si le ganas queda en el piso.
 func _duelos() -> void:
 	var dueno: Dictionary = tuyos[con_pelota]
+	var regateando := estado == "regate"
+	var protege: float
+	if regateando:
+		protege = 0.6 * _atributo(dueno.e, 3, true) + 0.4 * _atributo(dueno.e, 0, true)
+	else:
+		protege = 0.5 * _atributo(dueno.e, 3, true) + 0.5 * _atributo(dueno.e, 5, true)
 	for r in rivales:
 		if r.aturdido > 0.0 or r.pos.distance_to(dueno.pos) > JA.RADIO_ENTRADA:
 			continue
-		var regateando := estado == "regate"
-		var protege: float
-		if regateando:
-			protege = 0.6 * _atributo(dueno.e, 3, true) + 0.4 * _atributo(dueno.e, 0, true)
-		else:
-			protege = 0.5 * _atributo(dueno.e, 3, true) + 0.5 * _atributo(dueno.e, 5, true)
 		var defiende := 0.7 * _atributo(r.e, 4, false) + 0.3 * _atributo(r.e, 5, false)
 		var p := clampf(JA.ROBO_BASE + (defiende - protege) * JA.ROBO_POR_PUNTO, 0.1, 0.85)
 		if regateando:
 			p *= JA.ROBO_REGATEANDO
+		if r.pos.y > dueno.pos.y + 0.5:
+			p *= JA.ROBO_DESDE_ATRAS  # viene de atrás: ya lo pasaste
 		if randf() < p:
 			_accion(str(dueno.e.j.id), "robo")
 			_terminar(false, "%s te quitó la pelota" % _apellido(str(r.e.j.nombre)))
@@ -537,7 +754,18 @@ func _duelos() -> void:
 			r.aturdido = JA.ATURDIDO
 			_accion(str(dueno.e.j.id), "regate" if regateando else "aguanta")
 			_avisar("¡Lo pasó!" if regateando else "¡Aguantó la pelota!")
+			_repartir_t = 0.0
 		return
+	if not portero.is_empty() and portero.aturdido <= 0.0 and _portero_sale \
+			and portero.pos.distance_to(dueno.pos) < JA.RADIO_ENTRADA + 0.3:
+		var p := clampf(JA.PORTERO_ROBO_BASE + (_valor_portero() - protege) * 0.015, 0.15, 0.75)
+		if randf() < p:
+			_accion(str(dueno.e.j.id), "robo")
+			_terminar(false, "¡El portero le tapó la salida!")
+		else:
+			portero.aturdido = JA.PORTERO_EN_EL_PISO
+			_accion(str(dueno.e.j.id), "regate")
+			_avisar("¡Gambeteó al portero!")
 
 
 # ================================================================ DIBUJO
@@ -592,10 +820,17 @@ func _draw() -> void:
 	elif _tocando and not _arrastrando and _toque_ahora.distance_to(_toque_inicio) > 25.0:
 		draw_line(_toque_inicio, _toque_ahora, Color(1, 1, 1, 0.6), 5.0)
 	# Rivales
-	for rv in rivales:
-		_jugador(_a_pantalla(rv.pos), r, _color_rival.darkened(0.3) if rv.aturdido > 0.0 else _color_rival, _borde_rival)
+	for k in rivales.size():
+		var rv: Dictionary = rivales[k]
+		var prv := _a_pantalla(rv.pos)
+		# El que te va a quitar la pelota se marca en rojo cuando está cerca.
+		if k == _presiona and rv.aturdido <= 0.0 and (estado == "listo" or estado == "regate") \
+				and rv.pos.distance_to(tuyos[con_pelota].pos) < 6.0:
+			draw_arc(prv, r + 5.0, 0, TAU, 28, Color(1.0, 0.3, 0.25, 0.85), 3.0)
+		_jugador(prv, r, _color_rival.darkened(0.3) if rv.aturdido > 0.0 else _color_rival, _borde_rival)
 	if not portero.is_empty():
-		_jugador(_a_pantalla(portero.pos), r, Color(0.95, 0.85, 0.2), Color(0.1, 0.1, 0.1))
+		var en_piso: bool = portero.aturdido > 0.0
+		_jugador(_a_pantalla(portero.pos), r, Color(0.95, 0.85, 0.2).darkened(0.35 if en_piso else 0.0), Color(0.1, 0.1, 0.1))
 	# Tuyos
 	for i in tuyos.size():
 		var p := _a_pantalla(tuyos[i].pos)
