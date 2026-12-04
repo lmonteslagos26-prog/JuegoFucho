@@ -112,7 +112,7 @@ layout_mode = 2
 
 [node name="Encabezado" type="HBoxContainer" parent="Columna/Contenido/PaginaOtra"]
 layout_mode = 2
-theme_override_constants/separation = 28
+theme_override_constants/separation = 16
 
 [node name="TituloSeccion" type="Label" parent="Columna/Contenido/PaginaOtra/Encabezado"]
 theme_override_font_sizes/font_size = 44

@@ -8,6 +8,7 @@ const VERDE := Color(0.18, 0.8, 0.44)
 const ROJO := Color(0.91, 0.3, 0.24)
 const GRIS := Color(0.75, 0.75, 0.75)
 const E = preload("res://datos/economia.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 
 var hub  # la pantalla hub_manager
 var vista := "Buscar"
@@ -42,9 +43,17 @@ func M():
 func mostrar(lista: VBoxContainer, texto: Label) -> void:
 	var m = M()
 	texto.text = m.texto_ventana_corto()
-	_texto(lista, "Presupuesto: %s  ·  Sueldos: %s de %s por semana" % [
-		Juego.dinero_corto(Juego.dinero), Juego.dinero_corto(m.masa_salarial(Juego.nombre_club)),
-		Juego.dinero_corto(m.limite_sueldos(Juego.nombre_club))], 20, DORADO)
+	_n_fila = 0
+	var cifras := HBoxContainer.new()
+	cifras.add_theme_constant_override("separation", 10)
+	lista.add_child(cifras)
+	cifras.add_child(Estilo.chip("PRESUPUESTO  %s" % Juego.dinero_corto(Juego.dinero), Estilo.VERDE, 18, true))
+	var masa: int = m.masa_salarial(Juego.nombre_club)
+	var limite: int = m.limite_sueldos(Juego.nombre_club)
+	cifras.add_child(Estilo.chip("SUELDOS  %s de %s por semana" % [Juego.dinero_corto(masa), Juego.dinero_corto(limite)],
+		Estilo.ROJO if masa > limite else Estilo.AZUL, 18))
+	cifras.add_child(Estilo.chip("MERCADO ABIERTO" if m.ventana_abierta() else "MERCADO CERRADO",
+		Estilo.VERDE if m.ventana_abierta() else Estilo.GRIS, 18))
 	var n_ofertas: int = m.ofertas_por_tus_jugadores().size()
 	var vistas := ["Buscar", "Libres", "Mi club", "Ofertas", "Noticias", "Finanzas"]
 	lista.add_child(_botones(vistas, vista, func(v): vista = v,
@@ -114,22 +123,18 @@ func _texto(padre: Control, texto: String, tam: int = 22, color: Color = Color.W
 	return l
 
 
-## Fila que se puede tocar (como en la Plantilla).
+var _n_fila := 0
+
+
+## Fila que se puede tocar, con franjas alternadas, el puesto y la media en color.
 func _fila_boton(textos: Array, anchos: Array, al_tocar: Callable, atenuar: bool = false,
-		resaltar: bool = false) -> Button:
+		resaltar: bool = false, col_media := -1) -> Control:
 	var fila: HBoxContainer = hub._fila(textos, anchos, resaltar, 20)
+	hub.colorear_fila(fila, col_media)
 	if atenuar:
 		fila.modulate = Color(1, 1, 1, 0.55)
-	var boton := Button.new()
-	boton.flat = true
-	boton.custom_minimum_size = Vector2(0, 50)
-	boton.pressed.connect(al_tocar)
-	fila.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for hijo in fila.get_children():
-		hijo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	boton.add_child(fila)
-	return boton
+	_n_fila += 1
+	return Estilo.fila(fila, _n_fila, resaltar, al_tocar, 44)
 
 
 func _corto(club: String) -> String:
@@ -191,11 +196,14 @@ func _mostrar_buscar(lista: VBoxContainer, libres: bool) -> void:
 		_texto(lista, "No hay jugadores con esos filtros.", 22)
 		return
 	var anchos := [58, 0, 70, 40, 46, 72, 92]
-	lista.add_child(hub._fila(["POS", "JUGADOR", "CLUB", "ED", "MED", "POT", "VALOR"], anchos, true, 18))
+	var t := Estilo.tarjeta(lista, "")
+	Estilo.cabecera_en_franja(t, ["POS", "JUGADOR", "CLUB", "ED", "MED", "POT", "VALOR"], anchos)
+	var cuerpo: VBoxContainer = t[1]
+	cuerpo.add_theme_constant_override("separation", 2)
 	for par in con_valor.slice(0, 60):
 		var j: Dictionary = par[0]
-		lista.add_child(_fila_boton([j.puesto, j.nombre, _corto(j.club), j.edad, j.media, Juego.texto_potencial(j),
-			Juego.dinero_corto(par[1]).replace("$ ", "")], anchos, _carta_mercado.bind(j)))
+		cuerpo.add_child(_fila_boton([j.puesto, j.nombre, _corto(j.club), j.edad, j.media, Juego.texto_potencial(j),
+			Juego.dinero_corto(par[1]).replace("$ ", "")], anchos, _carta_mercado.bind(j), false, false, 4))
 	if con_valor.size() > 60:
 		_texto(lista, "Se muestran los 60 primeros: usa los filtros para ver otros.", 18, GRIS)
 
@@ -260,7 +268,10 @@ func _mostrar_mi_club(lista: VBoxContainer) -> void:
 	var m = M()
 	_texto(lista, "Toca un jugador para renovarle, ponerlo en venta o cederlo. En rojo: su contrato termina este año (si no renueva, se va gratis).", 19, GRIS)
 	var anchos := [58, 0, 40, 46, 92, 88, 66]
-	lista.add_child(hub._fila(["POS", "JUGADOR", "ED", "MED", "VALOR", "SUELDO", "HASTA"], anchos, true, 18))
+	var t := Estilo.tarjeta(lista, "")
+	Estilo.cabecera_en_franja(t, ["POS", "JUGADOR", "ED", "MED", "VALOR", "SUELDO", "HASTA"], anchos)
+	var cuerpo: VBoxContainer = t[1]
+	cuerpo.add_theme_constant_override("separation", 2)
 	var mios: Array = Juego.plantilla_de(Juego.nombre_club).duplicate()
 	mios.sort_custom(func(a, b): return ["POR", "DEF", "MED", "DEL"].find(a.pos) * 100 - a.media < ["POR", "DEF", "MED", "DEL"].find(b.pos) * 100 - b.media)
 	for j in mios:
@@ -270,16 +281,19 @@ func _mostrar_mi_club(lista: VBoxContainer) -> void:
 		if str(j.get("cedido_de", "")) != "":
 			nombre += " (cedido)"
 		var b := _fila_boton([j.puesto, nombre, j.edad, j.media, Juego.dinero_corto(m.valor(j)).replace("$ ", ""),
-			Juego.dinero_corto(j.salario).replace("$ ", ""), _contrato_corto(j)], anchos, _carta_mia.bind(j))
+			Juego.dinero_corto(j.salario).replace("$ ", ""), _contrato_corto(j)], anchos, _carta_mia.bind(j), false, false, 3)
 		if m.anios_contrato(j) == 0 and str(j.get("cedido_de", "")) == "":
 			b.get_child(0).modulate = Color(1, 0.55, 0.5)
-		lista.add_child(b)
+		cuerpo.add_child(b)
 	_texto(lista, "€ = en venta: los otros clubes ofrecen más seguido y piden menos.", 18, GRIS)
 	var fuera: Array = Juego.jugadores.values().filter(func(j): return j.get("cedido_de", "") == Juego.nombre_club)
 	if not fuera.is_empty():
-		_texto(lista, "CEDIDOS EN OTROS CLUBES (vuelven al terminar la temporada)", 20, DORADO)
+		var tc := Estilo.tarjeta(lista, "CEDIDOS EN OTROS CLUBES (vuelven al terminar la temporada)", Callable(), false, Estilo.DORADO)
 		for j in fuera:
-			lista.add_child(hub._fila([j.puesto, j.nombre, j.edad, j.media, _corto(j.club)], [58, 0, 40, 46, 100], false, 20))
+			var f: HBoxContainer = hub._fila([j.puesto, j.nombre, j.edad, j.media, _corto(j.club)], [58, 0, 40, 46, 100], false, 20)
+			hub.colorear_fila(f, 3)
+			_n_fila += 1
+			tc[1].add_child(Estilo.fila(f, _n_fila))
 
 
 func _carta_mia(j: Dictionary) -> void:
@@ -330,13 +344,9 @@ func _mostrar_ofertas(lista: VBoxContainer) -> void:
 	_texto(lista, "Las ofertas duran una jornada: si juegas sin responder, vencen.", 19, GRIS)
 	for o in ofertas:
 		var j: Dictionary = Juego.jugadores[o.id]
-		var panel := PanelContainer.new()
-		panel.theme_type_variation = &"Tarjeta"
-		lista.add_child(panel)
-		var col := VBoxContainer.new()
+		var col: VBoxContainer = Estilo.tarjeta(lista, "%s ofrece %s" % [o.club, Juego.dinero_corto(o.monto)],
+			Callable(), false, Estilo.DORADO, 22)[1]
 		col.add_theme_constant_override("separation", 8)
-		panel.add_child(col)
-		_texto(col, "%s ofrece %s" % [o.club, Juego.dinero_corto(o.monto)], 26, DORADO)
 		_texto(col, "por %s (%s, %d años, media %d). Valor de mercado: %s." % [j.nombre, j.puesto, j.edad,
 			j.media, Juego.dinero_corto(m.valor(j))], 21)
 		var fila := HBoxContainer.new()
@@ -378,7 +388,16 @@ func _mostrar_noticias(lista: VBoxContainer) -> void:
 				texto = "%s se va cedido de %s a %s" % [n.nombre, n.desde, n.hacia]
 			"sale_libre":
 				texto = "%s (%s, %d) deja %s: queda libre" % [n.nombre, n.pos, n.media, n.desde]
-		_texto(lista, "T%d · J%d  %s" % [n.temporada, n.jornada, texto], 19, DORADO if tuyo else Color.WHITE)
+		var f := HBoxContainer.new()
+		f.add_theme_constant_override("separation", 10)
+		f.add_child(Estilo.chip("T%d · J%d" % [n.temporada, n.jornada], Estilo.GRIS, 15))
+		var color_tipo: Color = {"traspaso": Estilo.VERDE, "libre": Estilo.AZUL, "cesion": Estilo.MORADO}.get(n.tipo, Estilo.ROJO)
+		f.add_child(Estilo.marca(color_tipo, 22))
+		var l := Estilo.texto(texto, 19, Estilo.DORADO if tuyo else Color.WHITE)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		f.add_child(l)
+		lista.add_child(Estilo.fila(f, mostradas, tuyo))
 		mostradas += 1
 		if mostradas >= 80:
 			break
@@ -430,16 +449,8 @@ func _ingresos(m, club: String, puesto: int) -> int:
 
 
 func _tarjeta(padre: Control, etiqueta: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = &"Tarjeta"
-	padre.add_child(panel)
-	var col := VBoxContainer.new()
+	var col: VBoxContainer = Estilo.tarjeta(padre, etiqueta)[1]
 	col.add_theme_constant_override("separation", 8)
-	panel.add_child(col)
-	var l := Label.new()
-	l.text = etiqueta
-	l.theme_type_variation = &"TextoEtiqueta"
-	col.add_child(l)
 	return col
 
 
@@ -462,17 +473,10 @@ func _crear_dialogo(titulo: String) -> Dictionary:
 	var centro := CenterContainer.new()
 	centro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fondo.add_child(centro)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(600, 0)
-	panel.theme_type_variation = &"Tarjeta"
-	centro.add_child(panel)
-	var col := VBoxContainer.new()
+	var t := Estilo.tarjeta(centro, titulo, Callable(), false, Estilo.VERDE, 20)
+	t[0].custom_minimum_size = Vector2(640, 0)
+	var col: VBoxContainer = t[1]
 	col.add_theme_constant_override("separation", 14)
-	panel.add_child(col)
-	var l := Label.new()
-	l.text = titulo
-	l.theme_type_variation = &"TextoEtiqueta"
-	col.add_child(l)
 	return {"fondo": fondo, "col": col}
 
 

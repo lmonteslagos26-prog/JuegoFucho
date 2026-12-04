@@ -11,6 +11,7 @@ extends Control
 
 signal terminado(datos: Dictionary)
 
+const Estilo = preload("res://scripts/estilo.gd")
 const JA = preload("res://datos/jugadas.gd")
 const JugadaClave = preload("res://scripts/jugada_clave.gd")
 const DefensaClave = preload("res://scripts/defensa_clave.gd")
@@ -87,7 +88,7 @@ func _armar() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var fondo := ColorRect.new()
-	fondo.color = Color(0.07, 0.09, 0.12)
+	fondo.color = Estilo.FONDO_PANTALLA
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
 	var margen := MarginContainer.new()
@@ -117,15 +118,20 @@ func _armar() -> void:
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.custom_minimum_size = Vector2(380, 0)
 	fila.add_child(col)
-	_info = _etiqueta(22, Color(0.75, 0.78, 0.82))
-	col.add_child(_info)
+	var t := Estilo.tarjeta(col, "", Callable(), true, Estilo.VERDE, 17)
+	_info = t[2]
+	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info.add_theme_color_override("font_color", Estilo.TEXTO_CLARO)
+	var cuerpo: VBoxContainer = t[1]
 	_marcador = _etiqueta(38, Color.WHITE)
-	col.add_child(_marcador)
-	_relato = _etiqueta(24, Color(0.9, 0.9, 0.9))
+	_marcador.theme_type_variation = &"TextoTitulo"
+	_marcador.add_theme_font_size_override("font_size", 36)
+	cuerpo.add_child(_marcador)
+	_relato = _etiqueta(24, Estilo.TEXTO_CLARO)
 	_relato.custom_minimum_size = Vector2(0, 62)
 	_relato.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_relato.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	col.add_child(_relato)
+	cuerpo.add_child(_relato)
 	var botones := VBoxContainer.new()
 	botones.add_theme_constant_override("separation", 12)
 	col.add_child(botones)
@@ -348,47 +354,54 @@ func _descanso() -> void:
 	_cancha.esperar()
 	_mostrar_cancha(_cancha)
 	_panel_descanso = ColorRect.new()
-	(_panel_descanso as ColorRect).color = Color(0.03, 0.05, 0.08, 0.94)
+	(_panel_descanso as ColorRect).color = Color(Estilo.FONDO_PANTALLA, 0.96)
 	_panel_descanso.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel_descanso.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_panel_descanso)
+	# Si no cabe, se desplaza (nunca se corta).
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_panel_descanso.add_child(scroll)
 	var margen := MarginContainer.new()
-	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for lado in ["left", "right"]:
 		margen.add_theme_constant_override("margin_" + lado, 48)
 	margen.add_theme_constant_override("margin_top", 28)
 	margen.add_theme_constant_override("margin_bottom", 28)
-	_panel_descanso.add_child(margen)
+	scroll.add_child(margen)
 	# En horizontal: a la izquierda el marcador y la explicación; a la
 	# derecha las opciones y el botón.
 	var dos := HBoxContainer.new()
 	dos.add_theme_constant_override("separation", 40)
 	margen.add_child(dos)
-	var col := VBoxContainer.new()
+	var izq := VBoxContainer.new()
+	izq.alignment = BoxContainer.ALIGNMENT_CENTER
+	izq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	izq.size_flags_stretch_ratio = 0.8
+	dos.add_child(izq)
+	var td := Estilo.tarjeta(izq, "DESCANSO", Callable(), false, DORADO, 20)
+	td[2].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	td[2].add_theme_color_override("font_color", DORADO)
+	var col: VBoxContainer = td[1]
 	col.add_theme_constant_override("separation", 14)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.size_flags_stretch_ratio = 0.8
-	dos.add_child(col)
-	var titulo := _etiqueta(44, DORADO)
-	titulo.text = "DESCANSO"
-	col.add_child(titulo)
 	var marcador := _etiqueta(30, Color.WHITE)
 	marcador.text = _marcador.text
 	col.add_child(marcador)
 	var dif := goles_tuyos - goles_rival
-	var estado := _etiqueta(22, Color(0.75, 0.78, 0.82))
+	var estado := _etiqueta(22, Estilo.VERDE if dif > 0 else (Estilo.AMARILLO if dif == 0 else Estilo.ROJO))
 	estado.text = "Vas ganando: cuida la ventaja." if dif > 0 else ("Vas empatando: todo por jugar." if dif == 0 else "Vas perdiendo: hay que reaccionar.")
 	col.add_child(estado)
-	_ayuda_descanso = _etiqueta(22, Color(0.85, 0.87, 0.9))
+	_ayuda_descanso = _etiqueta(22, Estilo.TEXTO_CLARO)
 	_ayuda_descanso.custom_minimum_size = Vector2(0, 92)
 	col.add_child(_ayuda_descanso)
-	col = VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dos.add_child(col)
-	col.add_child(_titulo_bloque("CHARLA AL EQUIPO"))
+	var der := VBoxContainer.new()
+	der.add_theme_constant_override("separation", 14)
+	der.alignment = BoxContainer.ALIGNMENT_CENTER
+	der.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dos.add_child(der)
+	col = Estilo.tarjeta(der, "CHARLA AL EQUIPO")[1]
 	var rejilla := GridContainer.new()
 	rejilla.columns = 2
 	rejilla.add_theme_constant_override("h_separation", 12)
@@ -399,7 +412,7 @@ func _descanso() -> void:
 		rejilla.add_child(_opcion(str(ch[1]), grupo_charla, false, func():
 			_charla = str(ch[0])
 			_mostrar_ayuda()))
-	col.add_child(_titulo_bloque("CAMBIO TÁCTICO"))
+	col = Estilo.tarjeta(der, "CAMBIO TÁCTICO", Callable(), false, Estilo.AZUL)[1]
 	var fila := HBoxContainer.new()
 	fila.add_theme_constant_override("separation", 12)
 	col.add_child(fila)
@@ -414,7 +427,7 @@ func _descanso() -> void:
 	seguir.theme_type_variation = &"BotonPrincipal"
 	seguir.custom_minimum_size = Vector2(0, 88)
 	seguir.pressed.connect(_segundo_tiempo)
-	col.add_child(seguir)
+	der.add_child(seguir)
 
 
 func _titulo_bloque(texto: String) -> Label:
@@ -430,10 +443,9 @@ func _opcion(texto: String, grupo: ButtonGroup, marcado: bool, al_tocar: Callabl
 	b.toggle_mode = true
 	b.button_group = grupo
 	b.button_pressed = marcado
-	b.custom_minimum_size = Vector2(0, 72)
+	b.custom_minimum_size = Vector2(0, 62)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_pressed_color", DORADO)
+	b.add_theme_font_size_override("font_size", 22)
 	b.pressed.connect(al_tocar)
 	return b
 

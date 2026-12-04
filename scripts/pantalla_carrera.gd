@@ -6,12 +6,13 @@ extends RefCounted
 const Escudo = preload("res://scripts/escudo.gd")
 const Cal = preload("res://datos/calendario.gd")
 const IconoReto = preload("res://scripts/icono_reto.gd")
-const DORADO := Color(0.961, 0.773, 0.259)
-const FONDO := Color(0.059, 0.106, 0.176)
-const SUAVE := Color(0.75, 0.78, 0.82)
-const VERDE := Color(0.45, 0.85, 0.5)
-const ROJO := Color(0.95, 0.45, 0.4)
-const AMARILLO := Color(0.95, 0.8, 0.35)
+const Estilo = preload("res://scripts/estilo.gd")
+const DORADO := Estilo.DORADO
+const FONDO := Estilo.FONDO_PANTALLA
+const SUAVE := Estilo.TEXTO_CLARO
+const VERDE := Estilo.VERDE
+const ROJO := Estilo.ROJO
+const AMARILLO := Estilo.AMARILLO
 const COLOR_TIPO := {"oro": DORADO, "bueno": VERDE, "malo": ROJO, "neutro": Color(0.9, 0.92, 0.95)}
 
 
@@ -67,53 +68,27 @@ static func etiqueta(texto: String, tam: int, color: Color = Color.WHITE) -> Lab
 	return l
 
 
-## Pantalla completa vacía con un título arriba (y "Volver" si se puede).
-## Devuelve [pantalla, columna].
+## Pantalla completa con encabezado (y "Volver" si se puede); lo de abajo
+## se desplaza si no cabe. Devuelve [pantalla, columna].
 static func _pantalla(padre: Node, titulo: String, con_volver: bool = true) -> Array:
-	var pantalla := ColorRect.new()
-	pantalla.color = FONDO
-	pantalla.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pantalla.mouse_filter = Control.MOUSE_FILTER_STOP
-	padre.add_child(pantalla)
-	var margen := MarginContainer.new()
-	margen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for lado in ["margin_left", "margin_right"]:
-		margen.add_theme_constant_override(lado, 40)
-	margen.add_theme_constant_override("margin_top", 20)
-	margen.add_theme_constant_override("margin_bottom", 24)
-	pantalla.add_child(margen)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 16)
-	margen.add_child(col)
-	var arriba := HBoxContainer.new()
-	arriba.add_theme_constant_override("separation", 16)
-	col.add_child(arriba)
-	if con_volver:
-		var volver := Button.new()
-		volver.text = "Volver"
-		volver.custom_minimum_size = Vector2(140, 64)
-		volver.pressed.connect(pantalla.queue_free)
-		arriba.add_child(volver)
-	var t := etiqueta(titulo, 34, DORADO)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if not con_volver:
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	arriba.add_child(t)
-	return [pantalla, col]
+	var p := Estilo.pantalla(padre, titulo, Callable(), "", con_volver)
+	return [p[0], p[1]]
 
 
-static func _tarjeta(padre: Control, separacion: int = 10) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.1, 0.16, 0.25)
-	estilo.set_corner_radius_all(16)
-	estilo.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", estilo)
-	padre.add_child(panel)
-	var col := VBoxContainer.new()
+## Tarjeta del estilo común; con "titulo" lleva franja de título.
+static func _tarjeta(padre: Control, separacion: int = 10, titulo := "", acento: Color = Estilo.VERDE) -> VBoxContainer:
+	var col: VBoxContainer
+	if titulo != "":
+		col = Estilo.tarjeta(padre, titulo, Callable(), false, acento)[1]
+	else:
+		var panel := PanelContainer.new()
+		var estilo := Estilo.caja(Estilo.FONDO_TARJETA, 12)
+		estilo.set_content_margin_all(16)
+		panel.add_theme_stylebox_override("panel", estilo)
+		padre.add_child(panel)
+		col = VBoxContainer.new()
+		panel.add_child(col)
 	col.add_theme_constant_override("separation", separacion)
-	panel.add_child(col)
 	return col
 
 
@@ -151,30 +126,23 @@ static func estadisticas(padre: Node) -> void:
 	rejilla.add_theme_constant_override("h_separation", 10)
 	rejilla.add_theme_constant_override("v_separation", 10)
 	col.add_child(rejilla)
+	var colores := {"Ganados": Estilo.VERDE, "Perdidos": Estilo.ROJO, "Empatados": Estilo.GRIS,
+		"Victorias": Estilo.AZUL, "Goles a favor": Estilo.VERDE, "Goles en contra": Estilo.ROJO,
+		"Ascensos": Estilo.VERDE, "Despidos": Estilo.ROJO}
 	for i in datos.size():
-		var caja := _tarjeta(rejilla, 0)
-		caja.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var color := Color.WHITE
+		var color: Color = colores.get(datos[i][1], Color.WHITE)
 		if datos[i][1] == "Títulos" and int(datos[i][0]) > 0:
 			color = DORADO
-		var n := etiqueta(str(datos[i][0]), 34, color)
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caja.add_child(n)
-		var e := etiqueta(datos[i][1], 18, SUAVE)
-		e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caja.add_child(e)
+		if datos[i][1] == "Diferencia":
+			color = Estilo.VERDE if dg > 0 else (Estilo.ROJO if dg < 0 else Color.WHITE)
+		rejilla.add_child(Estilo.dato(str(datos[i][0]), datos[i][1], color))
 
-	var desplazar := ScrollContainer.new()
-	desplazar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(desplazar)
-	var lista := VBoxContainer.new()
-	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lista.add_theme_constant_override("separation", 16)
-	desplazar.add_child(lista)
+	var lista := HBoxContainer.new()
+	lista.add_theme_constant_override("separation", 14)
+	col.add_child(lista)
 
-	var rec := _tarjeta(lista, 6)
-	rec.add_child(etiqueta("RÉCORDS", 20, DORADO))
+	var rec := _tarjeta(lista, 6, "RÉCORDS", DORADO)
+	rec.get_parent().get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var mv: Dictionary = c.mejor_victoria
 	rec.add_child(etiqueta("Mejor victoria: " + ("%d-%d a %s (%s)" % [mv.gf, mv.gc, mv.rival, _temp(int(mv.temporada))]
 		if not mv.is_empty() else "todavía ninguna"), 21))
@@ -187,8 +155,8 @@ static func estadisticas(padre: Node) -> void:
 	rec.add_child(etiqueta("Jugadores del mes de tus equipos: %d" % c.jugadores_mes, 21))
 	rec.add_child(etiqueta("Retos de temporada cumplidos: %d" % Juego.retos.cumplidos.size(), 21))
 
-	var cl := _tarjeta(lista, 6)
-	cl.add_child(etiqueta("CLUBES DIRIGIDOS", 20, DORADO))
+	var cl := _tarjeta(lista, 6, "CLUBES DIRIGIDOS", Estilo.AZUL)
+	cl.get_parent().get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var anchos := [0, 150, 52, 44, 44, 44]
 	cl.add_child(_fila(["CLUB", "AÑOS", "PJ", "G", "E", "P"], anchos, SUAVE, 18))
 	var orden: Array = c.clubes.duplicate()
@@ -230,21 +198,17 @@ static func _fila(textos: Array, anchos: Array, color: Color, tam: int) -> HBoxC
 
 static func noticias(padre: Node) -> void:
 	var p := _pantalla(padre, "Titulares")
-	var col: VBoxContainer = p[1]
-	var desplazar := ScrollContainer.new()
-	desplazar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	desplazar.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(desplazar)
-	var lista := VBoxContainer.new()
-	lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lista.add_theme_constant_override("separation", 12)
-	desplazar.add_child(lista)
+	var lista: VBoxContainer = p[1]
+	lista.add_theme_constant_override("separation", 6)
 	var todas: Array = Juego.carrera.noticias.duplicate()
 	todas.reverse()
 	if todas.is_empty():
 		lista.add_child(etiqueta("Todavía no hay noticias. ¡Juega un partido!", 24, SUAVE))
+	var i := 0
 	for n in todas:
-		lista.add_child(titular(n, 24))
+		var f := titular(n, 22)
+		lista.add_child(Estilo.fila(f, i, false, Callable(), 60))
+		i += 1
 
 
 ## Un titular con su fecha y una franja de color a la izquierda.
@@ -310,7 +274,7 @@ static func ofertas(padre: Node, al_terminar: Callable) -> void:
 		if despedido else "Tu temporada llamó la atención. Estos clubes quieren que seas su mánager:", 24, Color.WHITE)
 	col.add_child(intro)
 	for o in c.ofertas:
-		var t := _tarjeta(col, 8)
+		var t := _tarjeta(col, 8, "OFERTA DE TRABAJO", DORADO)
 		var arriba := HBoxContainer.new()
 		arriba.add_theme_constant_override("separation", 16)
 		t.add_child(arriba)

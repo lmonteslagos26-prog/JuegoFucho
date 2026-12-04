@@ -7,6 +7,7 @@ const DORADO := Color(0.961, 0.773, 0.259)
 const VERDE := Color(0.18, 0.8, 0.44)
 const ROJO := Color(0.91, 0.3, 0.24)
 const PantallaCarrera = preload("res://scripts/pantalla_carrera.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 
 
 func _ready() -> void:
@@ -23,8 +24,9 @@ func _ready() -> void:
 
 func _armar(r: Dictionary) -> void:
 	var c: VBoxContainer = %Contenido
-	_texto(c, "FIN DE LA TEMPORADA %d" % int(r.temporada), 24, DORADO)
-	_texto(c, Juego.nombre_club, 48)
+	var arriba := Estilo.encabezado(Juego.nombre_club)
+	arriba.add_child(Estilo.chip("FIN DE LA TEMPORADA %d" % int(r.temporada), DORADO, 20, true))
+	c.add_child(arriba)
 
 	# Posición final y títulos
 	var tarjeta := _tarjeta(c, "POSICIÓN FINAL")
@@ -214,16 +216,9 @@ func _armar(r: Dictionary) -> void:
 
 
 func _tarjeta(padre: Control, etiqueta: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = &"Tarjeta"
-	padre.add_child(panel)
-	var columna := VBoxContainer.new()
+	var columna: VBoxContainer = Estilo.tarjeta(padre, etiqueta, Callable(), false,
+		Estilo.DORADO if etiqueta in ["POSICIÓN FINAL", "TUS TÍTULOS"] else Estilo.VERDE, 18)[1]
 	columna.add_theme_constant_override("separation", 8)
-	panel.add_child(columna)
-	var l := Label.new()
-	l.text = etiqueta
-	l.theme_type_variation = &"TextoEtiqueta"
-	columna.add_child(l)
 	return columna
 
 

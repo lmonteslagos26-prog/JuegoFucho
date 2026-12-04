@@ -10,6 +10,7 @@ signal cerrada
 
 const Escudo = preload("res://scripts/escudo.gd")
 const Cal = preload("res://datos/calendario.gd")
+const Estilo = preload("res://scripts/estilo.gd")
 const DORADO := Color(0.961, 0.773, 0.259)
 const ORDEN := {"POR": 0, "DEF": 1, "MED": 2, "DEL": 3}
 
@@ -23,7 +24,7 @@ func mostrar(r: Dictionary) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var fondo := ColorRect.new()
-	fondo.color = Color(0.07, 0.09, 0.12)
+	fondo.color = Estilo.FONDO_PANTALLA
 	fondo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(fondo)
 	var margen := MarginContainer.new()
@@ -140,15 +141,13 @@ func _etiqueta(texto: String, tam: int, color: Color, alinear := HORIZONTAL_ALIG
 
 ## Una columna: el nombre del club, los titulares (portero, defensas, medios,
 ## delanteros) y los que entraron desde el banco.
-func _equipo(club: String, notas: Array) -> VBoxContainer:
-	var caja := VBoxContainer.new()
-	caja.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	caja.add_theme_constant_override("separation", 6)
-	var cabeza := _etiqueta(club, 22, Color(str(Juego.datos_club(club).get("color", "#FFFFFF"))).lightened(0.25),
-		HORIZONTAL_ALIGNMENT_CENTER)
-	cabeza.clip_text = true
-	cabeza.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	caja.add_child(cabeza)
+func _equipo(club: String, notas: Array) -> Control:
+	var color_club := Color(str(Juego.datos_club(club).get("color", "#FFFFFF"))).lightened(0.25)
+	var t := Estilo.tarjeta(null, club.to_upper(), Callable(), false, color_club, 18)
+	t[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t[2].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var caja: VBoxContainer = t[1]
+	caja.add_theme_constant_override("separation", 4)
 	var titulares := []
 	var cambios := []
 	for i in notas.size():
@@ -157,19 +156,19 @@ func _equipo(club: String, notas: Array) -> VBoxContainer:
 		var oa: int = ORDEN.get(a[0].grupo, 4)
 		var ob: int = ORDEN.get(b[0].grupo, 4)
 		return oa < ob or (oa == ob and a[1] < b[1]))
-	for t in titulares:
-		caja.add_child(_fila(t[0]))
+	for x in titulares:
+		caja.add_child(_fila(x[0]))
 	if not cambios.is_empty():
 		caja.add_child(_etiqueta("Entraron", 18, Color(0.6, 0.64, 0.7), HORIZONTAL_ALIGNMENT_CENTER))
 		for c in cambios:
 			caja.add_child(_fila(c[0]))
-	return caja
+	return t[0]
 
 
 func _fila(n: Dictionary) -> Control:
 	var panel := PanelContainer.new()
 	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.25, 0.21, 0.08) if n.get("figura", false) else Color(0.12, 0.15, 0.19)
+	estilo.bg_color = Color(Estilo.DORADO, 0.2) if n.get("figura", false) else Estilo.FONDO_FILA
 	estilo.set_corner_radius_all(8)
 	estilo.content_margin_left = 6
 	estilo.content_margin_right = 6
