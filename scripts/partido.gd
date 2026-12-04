@@ -191,11 +191,11 @@ func _boton_bajo(b: Button) -> void:
 		b.add_theme_stylebox_override(estado, sb)
 
 
-## De qué lado se juega cada cosa: en el primer tiempo atacas hacia la
-## derecha (y defiendes tu arco de la izquierda); en el segundo, al revés.
+## De qué lado se juega cada cosa: en el primer tiempo atacas hacia arriba
+## (y defiendes tu arco de abajo); en el segundo, al revés.
 func _lados(primer_tiempo: bool) -> void:
-	_cancha.arco_derecha = primer_tiempo
-	_defensa.arco_derecha = not primer_tiempo
+	_cancha.arco_arriba = primer_tiempo
+	_defensa.arco_arriba = not primer_tiempo
 	_cancha.queue_redraw()
 	_defensa.queue_redraw()
 
@@ -707,7 +707,7 @@ func _segundo_tiempo() -> void:
 	_lados(false)
 	_panel_descanso.queue_free()
 	_contar("46'  " + (" ".join(relato) if not relato.is_empty() else "Empieza el segundo tiempo."))
-	_contar("Cambio de lado: ahora atacas hacia la izquierda.")
+	_contar("Cambio de lado: ahora atacas hacia abajo.")
 	_estado = "corriendo"
 	minuto = 45.5
 	_pausa = 0.8

@@ -115,7 +115,7 @@ func _correr() -> void:
 	# Segundo tiempo: se cambia de lado (atacas a la izquierda, defiendes a la derecha).
 	p3._charla = "animar"
 	p3._segundo_tiempo()
-	print("Segundo tiempo: ataca a la derecha = ", p3._cancha.arco_derecha, ", su arco a la derecha = ", p3._defensa.arco_derecha)
+	print("Segundo tiempo: ataca hacia arriba = ", p3._cancha.arco_arriba, ", su arco arriba = ", p3._defensa.arco_arriba)
 	p3.set_process(false)
 	p3._estado = "jugada"
 	p3._mostrar_cancha(p3._cancha)

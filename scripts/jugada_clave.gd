@@ -1,8 +1,9 @@
 extends Control
-## JUGADA CLAVE: una ocasión de gol que juegas tú, en la cancha entera
-## acostada en la pantalla (horizontal). arco_derecha dice hacia qué arco
-## atacas: en el segundo tiempo se cambia de lado. Por dentro, la jugada usa
-## metros con el arco en y = 0 (_a_pantalla y _dir_cancha hacen el giro).
+## JUGADA CLAVE: una ocasión de gol que juegas tú, en la cancha de pie
+## (arcos arriba y abajo) vista de cerca: la cámara sigue a la pelota.
+## arco_arriba dice hacia qué arco atacas: en el primer tiempo hacia arriba
+## (deslizas hacia arriba para tirar), en el segundo hacia abajo. Por dentro
+## la jugada usa metros con el arco en y = 0 (_a_pantalla y _dir_cancha giran).
 ##   - Toca a un compañero: le pasas la pelota.
 ##   - Arrastra al que tiene la pelota (como una honda): sale regateando
 ##     hacia el lado contrario de donde arrastras.
@@ -27,6 +28,8 @@ const LARGO := 105.0  # largo de la cancha
 const PALO_IZQ := 30.34
 const PALO_DER := 37.66
 const RADIO_JUGADOR := 1.4
+## Metros de cancha que se ven de alto (la cámara se acerca a la jugada).
+const VISTA_ALTO := 34.0
 const CESPED := Color(0.2, 0.55, 0.27)
 const CESPED_CLARO := Color(0.24, 0.62, 0.31)
 const CESPED_BORDE := Color(0.13, 0.38, 0.19)
@@ -83,7 +86,11 @@ var _pasador_e: Dictionary = {}
 var _portero_sale := false
 var _portero_vuela := Vector2.ZERO  # hacia dónde se tira en un tiro
 ## Lado de la pantalla donde está el arco de la jugada (y = 0).
-var arco_derecha := true
+var arco_arriba := true
+## Fila de la cancha (m) que está al centro de la pantalla; sigue a la pelota.
+var _camara := LARGO / 2.0
+var _camara_t := -1.0
+var _camara_espera := true
 ## Espacio libre arriba y abajo de la cancha (marcador y relato).
 var margen_arriba := 0.0
 var margen_abajo := 0.0
@@ -253,40 +260,55 @@ func _fondo_visible() -> float:
 ## Píxeles por metro: la cancha entera (68 m de alto) entra entre el marcador
 ## y el relato, y a lo largo cabe con un poco de borde.
 func _escala() -> float:
-	return minf((size.x - 16.0) / (LARGO + 6.0), (size.y - margen_arriba - margen_abajo - 6.0) / (ANCHO + 2.0))
+	return minf(size.x / (ANCHO + 8.0), (size.y - margen_arriba - margen_abajo) / VISTA_ALTO)
 
 
-## Centro de la cancha en la pantalla.
+## Centro de la vista en la pantalla.
 func _centro() -> Vector2:
 	return Vector2(size.x / 2.0, margen_arriba + (size.y - margen_arriba - margen_abajo) / 2.0)
 
 
 func _a_pantalla(p: Vector2) -> Vector2:
-	return _centro() + _dir_pantalla(p - Vector2(ANCHO / 2.0, LARGO / 2.0)) * _escala()
+	return _centro() + _dir_pantalla(p - Vector2(ANCHO / 2.0, _camara)) * _escala()
 
 
 func _a_cancha(p: Vector2) -> Vector2:
-	return Vector2(ANCHO / 2.0, LARGO / 2.0) + _dir_cancha(p - _centro()) / _escala()
+	return Vector2(ANCHO / 2.0, _camara) + _dir_cancha(p - _centro()) / _escala()
 
 
 ## Una dirección de la cancha (metros, el arco hacia -y) en la pantalla.
 func _dir_pantalla(v: Vector2) -> Vector2:
-	return Vector2(-v.y, v.x) if arco_derecha else Vector2(v.y, -v.x)
+	return v if arco_arriba else -v
 
 
 ## Una dirección de la pantalla en la cancha.
 func _dir_cancha(v: Vector2) -> Vector2:
-	return Vector2(v.y, -v.x) if arco_derecha else Vector2(-v.y, v.x)
+	return v if arco_arriba else -v
 
 
 ## Lo que gira la cancha (para los arcos dibujados).
 func _giro() -> float:
-	return PI / 2.0 if arco_derecha else -PI / 2.0
+	return 0.0 if arco_arriba else PI
+
+
+## La cámara va hacia la pelota (sin mostrar mucho más allá del arco).
+func _mover_camara() -> void:
+	var ahora := Time.get_ticks_msec() / 1000.0
+	var dt := clampf(ahora - _camara_t, 0.0, 0.1) if _camara_t >= 0.0 else 1.0
+	_camara_t = ahora
+	if (estado == "espera") != _camara_espera:
+		dt = 1.0  # empieza o termina la jugada: la cámara salta, no viaja
+		_camara_espera = estado == "espera"
+	# Entre la pelota y el arco: cerca del área se ve el arco entero.
+	var objetivo := LARGO / 2.0 if estado == "espera" else pelota.y * 0.6 + 1.0
+	var medio := (size.y - margen_arriba - margen_abajo) / 2.0 / maxf(0.1, _escala())
+	objetivo = clampf(objetivo, -4.0 + medio, LARGO + 4.0 - medio)
+	_camara = lerpf(_camara, objetivo, 1.0 - exp(-4.0 * dt)) if dt < 1.0 else objetivo
 
 
 ## Tamaño (radio) de un jugador en la pantalla.
 func _radio_ficha() -> float:
-	return maxf(18.0, RADIO_JUGADOR * 1.35 * _escala())
+	return clampf(_escala() * 0.75, 12.0, 16.0)
 
 
 # ================================================================ TOQUES
@@ -835,6 +857,7 @@ func _duelos() -> void:
 # ================================================================ DIBUJO
 
 func _draw() -> void:
+	_mover_camara()
 	if not _dibujar_cancha():
 		return
 	var s := _escala()
@@ -1008,17 +1031,22 @@ func _pelota_en_pantalla(r: float) -> Vector2:
 
 
 ## Nombre debajo de la ficha, en una pastilla oscura (dorada si lleva la pelota).
+## Solo se ve el nombre del que lleva la pelota (o tu defensor que presiona):
+## así la cancha no se llena de carteles.
 func _nombre(p: Vector2, r: float, nombre: String, destacar := false) -> void:
+	if not destacar:
+		return
 	_cola_nombres.append(func(): _nombre_ya(p, r, nombre, destacar))
 
 
 func _nombre_ya(p: Vector2, r: float, nombre: String, destacar: bool) -> void:
 	var fuente := _negrita()
-	var tam := 16
+	var tam := 14
 	var ancho := fuente.get_string_size(nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
-	var caja := Rect2(p + Vector2(-ancho / 2.0 - 8, r + 9), Vector2(ancho + 16, tam + 8))
+	# Arriba de la cabeza (abajo queda la pelota).
+	var caja := Rect2(p + Vector2(-ancho / 2.0 - 6, -r * 2.75 - tam - 8), Vector2(ancho + 12, tam + 6))
 	draw_style_box(Estilo.caja(DORADO if destacar else Color(Estilo.OSCURO, 0.78), 8), caja)
-	draw_string(fuente, caja.position + Vector2(8, tam + 1), nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam,
+	draw_string(fuente, caja.position + Vector2(6, tam), nombre, HORIZONTAL_ALIGNMENT_LEFT, -1, tam,
 		Estilo.OSCURO if destacar else Color.WHITE)
 
 
