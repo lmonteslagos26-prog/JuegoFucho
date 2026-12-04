@@ -49,15 +49,18 @@ static func _ani(ent: Dictionary) -> Dictionary:
 
 
 ## Dibuja al jugador en la pantalla (p = donde iba la ficha, u = su radio).
-## o: camiseta, short, numero, mira_arriba (hacia dónde mira quieto),
-## pose ("" = automática: quieto/corre), portero (guantes).
+## o: camiseta, short, numero, mira (hacia dónde mira quieto, en la
+## pantalla), escala (píxeles por metro), pose ("" = automática: quieto o
+## corre), estirada (hacia dónde se tira el portero), portero (guantes).
+## Corriendo de lado se ve de perfil (3/4); hacia arriba, de espalda.
 static func dibujar(ci: CanvasItem, ent: Dictionary, p: Vector2, u: float, o: Dictionary) -> void:
 	u *= TAMANO
 	var a := _ani(ent)
 	var ahora := Time.get_ticks_msec() / 1000.0
 	var dt := clampf(ahora - a.t, 0.0, 0.1) if a.t >= 0.0 else 0.0
 	a.t = ahora
-	var pos: Vector2 = ent.get("pos", Vector2.ZERO)
+	# La velocidad se mide en la pantalla (en metros por segundo).
+	var pos: Vector2 = p / maxf(0.1, float(o.get("escala", u / 2.0)))
 	if dt > 0.0:
 		var v: Vector2 = (pos - a.prev) / dt
 		if v.length() > 40.0:  # saltó de lugar (recibió un pase): no es correr
@@ -71,18 +74,23 @@ static func dibujar(ci: CanvasItem, ent: Dictionary, p: Vector2, u: float, o: Di
 	var pose: String = o.get("pose", "")
 	if (pose == "" or pose == "tirado") and a.pose_t > 0.0:
 		pose = a.pose
-	# Mira hacia la cámara si baja corriendo; si no, hacia donde ataca.
-	var de_espalda: bool = o.get("mira_arriba", true)
-	if rapidez > 1.2 and absf(a.vel.y) > absf(a.vel.x) * 0.7:
-		de_espalda = a.vel.y < 0.0
+	# Hacia dónde mira: hacia donde corre, o quieto hacia donde ataca.
+	# Arriba = de espalda; abajo = de frente; de lado = de perfil (cara corrida).
+	var mira: Vector2 = a.vel if rapidez > 1.2 else o.get("mira", Vector2.UP)
+	var de_espalda := false
+	var cara := 0.0
+	if absf(mira.y) > absf(mira.x) * 1.2:
+		de_espalda = mira.y < 0.0
+	else:
+		cara = signf(mira.x)
 	var d := {"u": u, "camiseta": o.camiseta, "short": o.short, "piel": a.piel, "pelo": a.pelo,
-		"peinado": a.peinado, "numero": int(o.get("numero", 0)), "espalda": de_espalda,
+		"peinado": a.peinado, "numero": int(o.get("numero", 0)), "espalda": de_espalda, "cara": cara,
 		"portero": o.get("portero", false), "fuente": o.get("fuente", null)}
 	# Pose -> piernas, brazos, giro del cuerpo y salto.
 	var corre := clampf((rapidez - 0.4) / 2.5, 0.0, 1.0)
 	var paso := sin(a.fase) * corre
-	d.pie_izq = Vector2(-0.3, -absf(minf(paso, 0.0)) * 0.42)
-	d.pie_der = Vector2(0.3, -maxf(paso, 0.0) * 0.42)
+	d.pie_izq = Vector2(-0.3 + paso * 0.22 * cara, -absf(minf(paso, 0.0)) * 0.42)
+	d.pie_der = Vector2(0.3 - paso * 0.22 * cara, -maxf(paso, 0.0) * 0.42)
 	d.mano_izq = Vector2(-0.8 - absf(paso) * 0.08, -0.72 + paso * 0.38)
 	d.mano_der = Vector2(0.8 + absf(paso) * 0.08, -0.72 - paso * 0.38)
 	var giro := clampf(a.vel.x * 0.035, -0.2, 0.2)
@@ -107,12 +115,12 @@ static func dibujar(ci: CanvasItem, ent: Dictionary, p: Vector2, u: float, o: Di
 			giro = 1.15 * lado * minf(1.0, progreso * 4.0)
 			salto = -0.05
 		"estirada":
-			var lado: float = o.get("lado", 1.0)
+			var hacia: Vector2 = o.get("estirada", Vector2.RIGHT)
 			d.mano_izq = Vector2(-0.45, -2.35)
 			d.mano_der = Vector2(0.45, -2.35)
 			d.pie_izq = Vector2(-0.35, 0.0)
 			d.pie_der = Vector2(0.35, 0.0)
-			giro = 1.25 * lado
+			giro = atan2(hacia.x, -hacia.y) if hacia != Vector2.ZERO else 1.25
 			salto = 0.25
 		"tirado":
 			d.mano_izq = Vector2(-1.0, -1.35)
@@ -184,10 +192,12 @@ static func _cuerpo(ci: CanvasItem, d: Dictionary, contorno: bool) -> void:
 	if not contorno:
 		_pelo(ci, d, cabeza, rc)
 		if not d.espalda:
-			# Cara: dos ojitos y una sonrisa chica.
-			ci.draw_circle(cabeza + Vector2(-0.2, 0.06) * u, 0.07 * u, oscuro)
-			ci.draw_circle(cabeza + Vector2(0.2, 0.06) * u, 0.07 * u, oscuro)
-			ci.draw_arc(cabeza + Vector2(0, 0.2) * u, 0.13 * u, 0.3, PI - 0.3, 8, oscuro, maxf(1.0, 0.05 * u))
+			# Cara: dos ojitos y una sonrisa chica (corrida si mira de lado).
+			var c: float = d.cara
+			var cc := cabeza + Vector2(c * 0.22, 0) * u
+			ci.draw_circle(cc + Vector2(-0.2 + c * 0.06, 0.06) * u, 0.07 * u * (0.8 if c > 0 else 1.0), oscuro)
+			ci.draw_circle(cc + Vector2(0.2 + c * 0.06, 0.06) * u, 0.07 * u * (0.8 if c < 0 else 1.0), oscuro)
+			ci.draw_arc(cc + Vector2(c * 0.08, 0.2) * u, 0.13 * u, 0.3, PI - 0.3, 8, oscuro, maxf(1.0, 0.05 * u))
 		_numero(ci, d, u)
 
 
@@ -203,6 +213,16 @@ static func _pelo(ci: CanvasItem, d: Dictionary, cabeza: Vector2, rc: float) -> 
 			_:
 				ci.draw_circle(cabeza + Vector2(0, -0.02 * rc), rc * 0.98, pelo)
 				ci.draw_circle(cabeza + Vector2(0, -0.98 * rc), rc * 0.3, pelo)  # moñito
+		return
+	if d.cara != 0.0:
+		# De perfil: el pelo cubre arriba y la nuca (el lado de atrás).
+		var c: float = d.cara
+		var perfil := PackedVector2Array()
+		for k in 15:
+			var ang := lerpf(0.3 * PI, 1.15 * PI, k / 14.0)  # de la frente a la nuca
+			perfil.append(cabeza + Vector2(cos(ang) * c, -sin(ang)) * rc * 1.03)
+		perfil.append(cabeza + Vector2(-c * 0.1, 0.1) * rc)
+		ci.draw_colored_polygon(perfil, pelo)
 		return
 	# De frente: un casquete arriba y el flequillo.
 	var puntos := PackedVector2Array()
@@ -226,7 +246,8 @@ static func _numero(ci: CanvasItem, d: Dictionary, u: float) -> void:
 	var txt := str(d.numero)
 	var ancho := fuente.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x
 	var y := -1.05 if d.espalda else -1.0
-	var base := Vector2(-ancho / 2.0 + (0.0 if d.espalda else 0.2 * u), y * u + tam * 0.36)
+	var corrido := 0.0 if d.espalda else (0.2 * u if d.cara == 0.0 else float(d.cara) * 0.12 * u)
+	var base := Vector2(-ancho / 2.0 + corrido, y * u + tam * 0.36)
 	var camiseta: Color = d.camiseta
 	var claro := camiseta.get_luminance() > 0.6
 	ci.draw_string_outline(fuente, base, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tam, maxi(2, int(tam / 5.0)),
