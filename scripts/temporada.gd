@@ -977,6 +977,28 @@ func _llaves_champions() -> void:
 
 ## Tus próximos partidos: [{dia, comp, texto, rival, local}] (los de copa,
 ## solo si ya se sortearon).
+## Los otros partidos de tu liga en la fecha de tu próximo partido (si es
+## de liga): [[local, visita], ...]. Sin los que se aplazan por la copa.
+func otros_partidos_de_tu_fecha() -> Array:
+	var yo: String = J.nombre_club
+	for k in range(indice, agenda.size()):
+		var f: Dictionary = agenda[k]
+		for ev in f.eventos:
+			if _tu_partido_en(ev, yo).is_empty():
+				continue
+			if ev[0] != "liga":
+				return []
+			var l: Dictionary = ligas[ev[1]]
+			var ocupados := _ocupados(int(f.dia))
+			var lista := []
+			for p in l.calendario[ev[2]]:
+				if p[0] == "" or p[1] == "" or yo in p or ocupados.has(p[0]) or ocupados.has(p[1]):
+					continue
+				lista.append([p[0], p[1]])
+			return lista
+	return []
+
+
 func proximos_partidos(cuantos: int = 5) -> Array:
 	var lista := []
 	var yo: String = J.nombre_club

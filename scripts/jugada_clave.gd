@@ -16,6 +16,8 @@ extends Control
 ## Al terminar avisa con "terminada" ({gol, goleador, asistente, texto}).
 
 signal terminada(resultado: Dictionary)
+## Terminó la repetición de la jugada (ver repetir()).
+signal repeticion_terminada
 
 const JA = preload("res://datos/jugadas.gd")
 const Estilo = preload("res://scripts/estilo.gd")
@@ -36,7 +38,8 @@ const CESPED_BORDE := Color(0.13, 0.38, 0.19)
 const LINEAS := Color(1, 1, 1, 0.85)
 const DORADO := Color(0.961, 0.773, 0.259)
 
-## "espera" (sin jugada), "listo", "pase", "regate", "tiro", "fin"
+## "espera" (sin jugada), "listo", "pase", "regate", "tiro", "fin",
+## "festejo" (quieta después del gol) y "repe" (repitiendo la jugada)
 var estado := "espera"
 var tuyos: Array = []  # {pos, casa, e, nombre}
 var rivales: Array = []  # {pos, casa, mira, e, q, reac, aturdido}
@@ -91,6 +94,16 @@ var arco_arriba := true
 var _camara := LARGO / 2.0
 var _camara_t := -1.0
 var _camara_espera := true
+# Repetición: una foto de la jugada en cada cuadro {t, tu, ri, po, pe, cp, es}.
+var _grabacion: Array = []
+var _grab_t := 0.0
+var _grab_tuyos: Array = []
+var _grab_rivales: Array = []
+var _grab_portero: Dictionary = {}
+var _repe_t := 0.0
+var _repe_i := 0
+var _repe_estado := ""
+const REPE_VELOCIDAD := 0.6  # la repetición va en cámara lenta
 ## Espacio libre arriba y abajo de la cancha (marcador y relato).
 var margen_arriba := 0.0
 var margen_abajo := 0.0
@@ -185,6 +198,11 @@ func empezar(eq_tuyo: Dictionary, eq_rival: Dictionary, color_tuyo: Array, color
 	_tocando = false
 	_arrastrando = false
 	estado = "listo"
+	_grabacion = []
+	_grab_t = 0.0
+	_grab_tuyos = tuyos
+	_grab_rivales = rivales
+	_grab_portero = portero
 	queue_redraw()
 
 
@@ -534,12 +552,21 @@ func _avisar(texto: String) -> void:
 func _process(delta: float) -> void:
 	if estado == "espera":
 		return
+	if estado == "festejo":
+		queue_redraw()
+		return
+	if estado == "repe":
+		_avanzar_repe(delta)
+		queue_redraw()
+		return
 	if _mensaje_t > 0.0 and _mensaje_t < 50.0:
 		_mensaje_t -= delta
 		if _mensaje_t <= 0.0:
 			_mensaje = ""
 	if estado == "fin":
 		_fin_t -= delta
+		if _fin_t > 0.9:
+			_grabar(delta)
 		if _fin_t <= 0.0:
 			estado = "espera"
 			terminada.emit(_resultado)
@@ -575,7 +602,77 @@ func _process(delta: float) -> void:
 		pelota = tuyos[con_pelota].pos + Vector2(0, -0.9)
 	if estado == "listo" or estado == "regate":
 		_duelos()
+	_grabar(delta)
 	queue_redraw()
+
+
+## Guarda una foto de la jugada para la repetición.
+func _grabar(delta: float) -> void:
+	_grab_t += delta
+	if _grabacion.size() > 3000:
+		return
+	_grabacion.append({"t": _grab_t, "tu": tuyos.map(func(x): return x.pos),
+		"ri": rivales.map(func(x): return x.pos), "po": portero.get("pos", Vector2.ZERO),
+		"pe": pelota, "cp": con_pelota, "es": estado})
+
+
+## Después del gol la cancha queda quieta con los jugadores festejando
+## (hasta que el partido sigue o se pide la repetición).
+func festejar() -> void:
+	estado = "festejo"
+	tuyos = _grab_tuyos
+	rivales = _grab_rivales
+	portero = _grab_portero
+	queue_redraw()
+
+
+## Repite la jugada en cámara lenta. Al terminar avisa con repeticion_terminada.
+func repetir() -> void:
+	if _grabacion.is_empty():
+		repeticion_terminada.emit()
+		return
+	tuyos = _grab_tuyos
+	rivales = _grab_rivales
+	portero = _grab_portero
+	estado = "repe"
+	_repe_t = 0.0
+	_repe_i = 0
+	_camara_t = -1.0
+	_avanzar_repe(0.0)
+
+
+func _avanzar_repe(delta: float) -> void:
+	_repe_t += delta * REPE_VELOCIDAD
+	while _repe_i < _grabacion.size() - 1 and float(_grabacion[_repe_i + 1].t) <= _repe_t:
+		_repe_i += 1
+	var f: Dictionary = _grabacion[_repe_i]
+	for k in mini(tuyos.size(), f.tu.size()):
+		tuyos[k].pos = f.tu[k]
+	for k in mini(rivales.size(), f.ri.size()):
+		rivales[k].pos = f.ri[k]
+	if not portero.is_empty():
+		portero.pos = f.po
+	pelota = f.pe
+	con_pelota = int(f.cp)
+	var antes := _repe_estado
+	_repe_estado = str(f.es)
+	# Los pases y el tiro también se ven en la repetición (la patada).
+	if _repe_estado in ["pase", "tiro"] and antes != _repe_estado and con_pelota >= 0 and con_pelota < tuyos.size():
+		Mono.accion(tuyos[con_pelota], "patada", _dir_pantalla(Vector2(0, -1)))
+	if _repe_i >= _grabacion.size() - 1:
+		# Al final queda festejando.
+		estado = "festejo"
+		repeticion_terminada.emit()
+
+
+## El estado que se ve en la cancha (en la repetición, el de la foto; en el
+## festejo, el final de la jugada).
+func _visto() -> String:
+	if estado == "repe":
+		return _repe_estado
+	if estado == "festejo":
+		return "fin"
+	return estado
 
 
 func _mover_tuyos(delta: float) -> void:
@@ -932,7 +1029,7 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 		var rv: Dictionary = rivales[k]
 		var prv := _a_pantalla(rv.pos)
 		# El que te va a quitar la pelota se marca en rojo cuando está cerca.
-		if k == _presiona and rv.aturdido <= 0.0 and (estado == "listo" or estado == "regate") \
+		if k == _presiona and rv.aturdido <= 0.0 and (_visto() == "listo" or _visto() == "regate") \
 				and rv.pos.distance_to(tuyos[con_pelota].pos) < 6.0:
 			draw_arc(prv, r + 5.0, 0, TAU, 28, Color(1.0, 0.3, 0.25, 0.85), 3.0)
 		_mono(rv, r, _color_rival, _borde_rival, false, "tirado" if rv.aturdido > 0.0 else "")
@@ -942,10 +1039,10 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 	# Tuyos
 	for i in tuyos.size():
 		var p := _a_pantalla(tuyos[i].pos)
-		if i == con_pelota and estado != "pase" and estado != "tiro":
+		if i == con_pelota and _visto() != "pase" and _visto() != "tiro":
 			var pulso := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 160.0)
 			draw_arc(p, r + 6.0 + pulso * 3.0, 0, TAU, 32, DORADO, 3.0)
-		var festeja: bool = estado == "fin" and i == con_pelota and _resultado.get("gol", false)
+		var festeja: bool = _visto() == "fin" and i == con_pelota and _resultado.get("gol", false)
 		_mono(tuyos[i], r, _color_tuyo, _borde_tuyo, true, "festejo" if festeja else "")
 		_nombre(p, r, tuyos[i].nombre, i == con_pelota)
 	_vaciar_colas()
@@ -956,6 +1053,8 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 
 ## Barra del tiempo que le queda a la jugada (fraccion de 0 a 1).
 func _dibujar_tiempo(s: float, fraccion: float) -> void:
+	if estado == "festejo" or estado == "repe":
+		return
 	var barra := Rect2(Vector2(size.x - 236.0, 14.0), Vector2(220.0, 10.0))
 	draw_style_box(Estilo.caja(Color(0, 0, 0, 0.4), 5), barra.grow(2))
 	var f := clampf(fraccion, 0, 1)
@@ -965,7 +1064,7 @@ func _dibujar_tiempo(s: float, fraccion: float) -> void:
 
 
 func _dibujar_mensaje(fuente: Font, color: Color) -> void:
-	if _mensaje == "":
+	if _mensaje == "" or estado == "festejo" or estado == "repe":
 		return
 	var tam := 40 if estado == "fin" else 30
 	var negrita := _negrita()
@@ -1019,7 +1118,7 @@ func _mono_ya(ent: Dictionary, r: float, camiseta: Color, short: Color, mira_arr
 func _pose_portero(k: Dictionary) -> String:
 	if float(k.get("aturdido", 0.0)) > 0.0:
 		return "tirado"
-	if (estado == "tiro" or estado == "fin") and float(k.get("se_tira", 0.0)) != 0.0:
+	if (_visto() == "tiro" or _visto() == "fin") and float(k.get("se_tira", 0.0)) != 0.0:
 		return "estirada"
 	return ""
 
