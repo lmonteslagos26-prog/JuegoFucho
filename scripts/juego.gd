@@ -627,6 +627,7 @@ func jugar_partido_rapido() -> Dictionary:
 	resultado.sorteos = temp.sorteos.duplicate()
 	_avisos_mercado = []
 	partido_jugado = {}
+	resultados_previos = {}
 	if temporada_terminada():
 		_cerrar_temporada()
 		resultado.fin_temporada = true
@@ -707,6 +708,12 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 	var xv := _goles_esperados(eq_visita, eq_local, false, ref, neutral)
 	var gl := comunes + _poisson(maxf(0.05, xl - A.GOLES_COMPARTIDOS))
 	var gv := comunes + _poisson(maxf(0.05, xv - A.GOLES_COMPARTIDOS))
+	# Resultado que ya se vio en vivo durante tu partido (otros_resultados).
+	var clave := local + "|" + visita
+	if resultados_previos.has(clave):
+		gl = int(resultados_previos[clave][0])
+		gv = int(resultados_previos[clave][1])
+		resultados_previos.erase(clave)
 	# Tu partido jugado en la pantalla de partido: el marcador sale de ahí.
 	var forzado := {}
 	if not partido_jugado.is_empty() and nombre_club in [local, visita] \
@@ -751,6 +758,26 @@ func jugar(local: String, visita: String, ctx: Dictionary = {}) -> Dictionary:
 ## se usa en el próximo jugar() de tu club: {rival, goles_tuyos, goles_rival,
 ## jugadas: [{goleador: id, asistente: id}]} (id vacío = lo decide el sorteo).
 var partido_jugado: Dictionary = {}
+## Resultados de los otros partidos de tu fecha que la pantalla de partido
+## mostró en vivo ("local|visita" -> [goles local, goles visita]): jugar()
+## los respeta para que la tabla diga lo mismo que se vio.
+var resultados_previos: Dictionary = {}
+
+
+## Sortea ahora los otros partidos de tu fecha de liga (con el mismo modelo)
+## y los guarda en resultados_previos. Devuelve [{local, visita, gl, gv}].
+func otros_resultados() -> Array:
+	resultados_previos = {}
+	var lista := []
+	for p in temp.otros_partidos_de_tu_fecha():
+		var xl := goles_esperados(p[0], p[1], true)
+		var xv := goles_esperados(p[1], p[0], false)
+		var comunes := _poisson(A.GOLES_COMPARTIDOS)
+		var gl := comunes + _poisson(maxf(0.05, xl - A.GOLES_COMPARTIDOS))
+		var gv := comunes + _poisson(maxf(0.05, xv - A.GOLES_COMPARTIDOS))
+		resultados_previos[p[0] + "|" + p[1]] = [gl, gv]
+		lista.append({"local": p[0], "visita": p[1], "gl": gl, "gv": gv})
+	return lista
 
 
 ## Lo que necesita la pantalla de partido antes de jugarlo: los dos equipos
@@ -766,7 +793,8 @@ func preparar_partido() -> Dictionary:
 	return {"rival": p.rival, "local": p.local, "texto": p.texto, "neutral": neutral,
 		"equipo_tuyo": eq_t, "equipo_rival": eq_r,
 		"xg_tuyo": _goles_esperados(eq_t, eq_r, p.local, ref, neutral),
-		"xg_rival": _goles_esperados(eq_r, eq_t, not p.local, ref, neutral)}
+		"xg_rival": _goles_esperados(eq_r, eq_t, not p.local, ref, neutral),
+		"otros": otros_resultados()}
 
 
 ## Anota los goles que hiciste en la pantalla de partido: cada gol a quien

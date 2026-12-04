@@ -35,6 +35,13 @@ func _correr() -> void:
 	banco[0]["lesion"] = 2
 	hub._al_tocar_jugar()
 	var p = hub.get_child(hub.get_child_count() - 1)
+	# Vista de espera (sin jugada): energía, otros partidos y posesión.
+	p.set_process(false)
+	p.minuto = 38
+	for k in 8:
+		p._posesion_min = -1
+		p._actualizar()
+	await _foto("espera")
 	# Primeros minutos con relato.
 	p.minuto = 12
 	p._contar("8'  ¡Ocasión para tu equipo!", p.Estilo.VERDE)
@@ -65,15 +72,17 @@ func _correr() -> void:
 	# Pausa y cambios.
 	p._pausar()
 	await _foto("pausa")
-	p._elegido = 9
-	p._rehacer_cambios()
+	p.tocar({"tipo": "lugar", "i": 9, "id": str(p._en_cancha[9].j.id), "j": p._en_cancha[9].j})
 	await _foto("pausa-elegido")
 	var prob_antes: float = p._prob_gol
 	var lista: Array = p._banco()
 	var sanos := lista.filter(func(j): return not J.tacticas.lesionado(j))
 	print("Banco: ", lista.size(), " (lesionados ", lista.size() - sanos.size(), ")  ¿lesionado al final? ", J.tacticas.lesionado(lista[-1]) or lista.size() == sanos.size())
-	for k in 3:
-		p._cambiar(8 + k, sanos[k])
+	# Uno arrastrando (suplente sobre titular), uno tocando a los dos y uno directo.
+	p.soltar({"tipo": "banco", "id": str(sanos[0].id)}, {"tipo": "lugar", "i": 8})
+	p.tocar({"tipo": "banco", "i": -1, "id": str(sanos[1].id), "j": sanos[1]})
+	p.tocar({"tipo": "lugar", "i": 9, "id": str(p._en_cancha[9].j.id), "j": p._en_cancha[9].j})
+	p._cambiar(10, sanos[2])
 	print("Cambios hechos: ", p._cambios_hechos, "  prob gol ", snappedf(prob_antes, 0.001), " -> ", snappedf(p._prob_gol, 0.001))
 	p._rehacer_cambios()
 	await _foto("pausa-sin-cambios")
@@ -124,6 +133,30 @@ func _correr() -> void:
 		await process_frame
 	p3._cancha.set_process(false)
 	await _foto("segundo-tiempo-ataque")
+	# Gol: festejo con el botón de la repetición, y la repetición.
+	var c = p3._cancha
+	c.set_process(true)
+	for k in 30:
+		await process_frame
+	var goleador: String = str(c.tuyos[c.con_pelota].e.j.id)
+	c._terminar(true, "¡GOL!", goleador, "")
+	var goles_antes: int = p3.goles_tuyos
+	for k in 40:
+		c._process(0.05)
+	print("Gol contado: ", p3.goles_tuyos - goles_antes, "  estado partido: ", p3._estado, "  cancha: ", c.estado)
+	for k in 20:
+		await process_frame
+	await _foto("gol")
+	p3._capa_gol._al_tocar_repe()
+	for k in 40:
+		await process_frame
+	print("Repetición: ", c.estado, " foto ", c._repe_i, "/", c._grabacion.size())
+	await _foto("repeticion")
+	for k in 200:
+		c._process(0.05)
+	await process_frame
+	print("Después de la repe: partido ", p3._estado, "  cancha ", c.estado)
+	c.set_process(false)
 	p3._mostrar_cancha(p3._defensa)
 	p3._defensa.empezar(p3._equipo_jugada(), p3.datos.equipo_rival, p3._colores_tuyo, p3._colores_rival)
 	for k in 12:

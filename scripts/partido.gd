@@ -123,6 +123,7 @@ func _armar() -> void:
 	_defensa.terminada.connect(_al_terminar_defensa)
 	_defensa.visible = false
 	_armar_marcador()
+	_armar_espera()
 	# Abajo: Simular | relato | Cambios.
 	var abajo := HBoxContainer.new()
 	abajo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -168,6 +169,7 @@ func _armar() -> void:
 	_boton_seguir.text = "Continuar"
 	_boton_seguir.theme_type_variation = &"BotonPrincipal"
 	_boton_seguir.custom_minimum_size = Vector2(170, 0)
+	_boton_seguir.add_theme_font_size_override("font_size", 20)
 	_boton_seguir.visible = false
 	_boton_seguir.pressed.connect(_continuar)
 	abajo.add_child(_boton_seguir)
@@ -189,6 +191,171 @@ func _boton_bajo(b: Button) -> void:
 		sb.content_margin_left = 16
 		sb.content_margin_right = 16
 		b.add_theme_stylebox_override(estado, sb)
+
+
+# ================================================================ ESPERA
+## Mientras no hay jugada: "Esperando una ocasión...", la energía de tu 11
+## (izquierda), los otros partidos de tu fecha en vivo (derecha) y la
+## posesión de los últimos minutos (abajo).
+
+var _capa_espera: Control
+var _barra_energia: ProgressBar
+var _texto_energia: Label
+var _barra_posesion: ProgressBar
+var _texto_posesion: Label
+var _lista_otros: VBoxContainer
+## Otros partidos: {local, visita, gl, gv, goles: [[minuto, 0 local / 1 visita]], filas}
+var _otros: Array = []
+var _posesion := 0.5
+var _posesion_base := 0.5
+var _posesion_min := -1
+
+
+func _armar_espera() -> void:
+	_capa_espera = Control.new()
+	_capa_espera.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_capa_espera.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_capa_espera)
+	var centro := Estilo.texto("Esperando una ocasión...", 34, Color.WHITE, true)
+	centro.add_theme_constant_override("outline_size", 10)
+	centro.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
+	centro.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	centro.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	centro.grow_vertical = Control.GROW_DIRECTION_BOTH
+	centro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_capa_espera.add_child(centro)
+	# Energía (arriba a la izquierda).
+	var e := _panel_espera(Vector2(14, ALTO_MARCADOR + 12), Vector2(230, 0))
+	var fila := HBoxContainer.new()
+	e.add_child(fila)
+	var titulo := Estilo.texto("ENERGÍA DE TU 11", 14, Estilo.TEXTO_CLARO, true)
+	titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila.add_child(titulo)
+	_texto_energia = Estilo.texto("100%", 15, Estilo.VERDE, true)
+	fila.add_child(_texto_energia)
+	_barra_energia = Estilo.barra(100.0, 100.0, Estilo.VERDE, 12)
+	e.add_child(_barra_energia)
+	# Otros partidos (a la derecha).
+	_otros = []
+	if datos.has("otros"):
+		_otros = datos.otros
+	if not _otros.is_empty():
+		var o := _panel_espera(Vector2(-14, ALTO_MARCADOR + 12), Vector2(300, 0), true)
+		o.add_child(Estilo.texto("OTROS PARTIDOS", 14, Estilo.TEXTO_CLARO, true))
+		_lista_otros = VBoxContainer.new()
+		_lista_otros.add_theme_constant_override("separation", 1)
+		o.add_child(_lista_otros)
+		for p in _otros:
+			p["goles"] = []
+			for k in int(p.gl):
+				p.goles.append([randi_range(2, 90), 0])
+			for k in int(p.gv):
+				p.goles.append([randi_range(2, 90), 1])
+			var l := Estilo.texto("", 15, Color.WHITE, true)
+			_lista_otros.add_child(l)
+			p["fila"] = l
+	# Posesión (abajo, arriba del relato).
+	var b := _panel_espera(Vector2(0, -ALTO_ABAJO - 8), Vector2(520, 0), false, true)
+	var fila_p := HBoxContainer.new()
+	b.add_child(fila_p)
+	var tp := Estilo.texto("POSESIÓN ÚLTIMOS 5'", 14, Estilo.TEXTO_CLARO, true)
+	tp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fila_p.add_child(tp)
+	_texto_posesion = Estilo.texto("50% - 50%", 15, Color.WHITE, true)
+	fila_p.add_child(_texto_posesion)
+	_barra_posesion = ProgressBar.new()
+	_barra_posesion.show_percentage = false
+	_barra_posesion.max_value = 1.0
+	_barra_posesion.custom_minimum_size = Vector2(0, 16)
+	# Como el marcador: el local a la izquierda.
+	var local: bool = datos.local
+	var fondo := Estilo.caja(_color_marcador(str(datos.rival) if local else Juego.nombre_club), 6)
+	var lleno := Estilo.caja(_color_marcador(Juego.nombre_club if local else str(datos.rival)), 6)
+	_barra_posesion.add_theme_stylebox_override("background", fondo)
+	_barra_posesion.add_theme_stylebox_override("fill", lleno)
+	b.add_child(_barra_posesion)
+	var xt := float(datos.get("xg_tuyo", 1.3))
+	var xr := float(datos.get("xg_rival", 1.3))
+	_posesion_base = clampf(0.5 + (xt - xr) / maxf(0.5, xt + xr) * 0.35, 0.3, 0.7)
+	_posesion = _posesion_base
+	_actualizar_espera()
+
+
+## Panel oscuro chico, anclado arriba a la izquierda (o a la derecha, o
+## abajo al centro). Devuelve el VBox de adentro.
+func _panel_espera(pos: Vector2, ancho: Vector2, derecha := false, abajo := false) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var e := Estilo.caja(Color(Estilo.OSCURO, 0.82), 10)
+	for lado in ["left", "right"]:
+		e.set("content_margin_" + lado, 12)
+	for lado in ["top", "bottom"]:
+		e.set("content_margin_" + lado, 7)
+	panel.add_theme_stylebox_override("panel", e)
+	panel.custom_minimum_size = ancho
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if abajo:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		panel.offset_left = -ancho.x / 2.0
+		panel.offset_right = ancho.x / 2.0
+		panel.offset_bottom = pos.y
+		panel.offset_top = pos.y
+	elif derecha:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		panel.offset_right = pos.x
+		panel.offset_left = pos.x - ancho.x
+		panel.offset_top = pos.y
+	else:
+		panel.position = pos
+	_capa_espera.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	panel.add_child(v)
+	return v
+
+
+func _color_marcador(club: String) -> Color:
+	var c := _colores(club)
+	return c[0] if c[0].get_luminance() > 0.12 else c[1]
+
+
+## Pone al día la vista de espera (energía, otros partidos y posesión).
+func _actualizar_espera() -> void:
+	if not is_instance_valid(_capa_espera):
+		return
+	_capa_espera.visible = _estado == "corriendo"
+	if not _en_cancha.is_empty():
+		var suma := 0.0
+		for e in _en_cancha:
+			suma += clampf(_energia_en(e, minuto), 0.0, 100.0)
+		var media := suma / _en_cancha.size()
+		_barra_energia.value = media
+		_texto_energia.text = "%d%%" % roundi(media)
+		var color := Estilo.VERDE if media >= 75.0 else (Estilo.AMARILLO if media >= 55.0 else Estilo.ROJO)
+		_texto_energia.add_theme_color_override("font_color", color)
+	var m := int(minuto)
+	if m != _posesion_min:
+		_posesion_min = m
+		_posesion = clampf(lerpf(_posesion, _posesion_base + randfn(0.0, 0.1), 0.25), 0.2, 0.8)
+		var del_local := _posesion if datos.local else 1.0 - _posesion
+		_barra_posesion.value = del_local
+		_texto_posesion.text = "%d%% - %d%%" % [roundi(del_local * 100.0), 100 - roundi(del_local * 100.0)]
+	for p in _otros:
+		var a := 0
+		var b := 0
+		var reciente := false
+		for g in p.goles:
+			if int(g[0]) <= m:
+				if int(g[1]) == 0:
+					a += 1
+				else:
+					b += 1
+				reciente = reciente or m - int(g[0]) < 3
+		var l: Label = p.fila
+		l.text = "%s  %d - %d  %s" % [_sigla(p.local), a, b, _sigla(p.visita)]
+		l.add_theme_color_override("font_color", DORADO if reciente else Color.WHITE)
 
 
 ## De qué lado se juega cada cosa: en el primer tiempo atacas hacia arriba
@@ -350,8 +517,9 @@ func _actualizar() -> void:
 	_goles_b.text = str(goles_rival if local else goles_tuyos)
 	var reloj := "Final" if _estado == "final" else ("Desc." if _estado == "descanso" else "%d'" % mini(90, int(minuto)))
 	_reloj.text = reloj
-	_boton_pausa.disabled = _estado in ["final", "descanso", "pausa"]
+	_boton_pausa.disabled = _estado in ["final", "descanso", "pausa", "festejo"]
 	_boton_pausa.visible = _estado != "final"
+	_actualizar_espera()
 
 
 ## Agrega una línea al relato. Si empieza con el minuto ("23'  ..."), el
@@ -389,6 +557,11 @@ func _bajar_relato() -> void:
 
 
 func _process(delta: float) -> void:
+	if _estado == "festejo":
+		_festejo_t -= delta
+		if _festejo_t <= 0.0:
+			_fin_festejo()
+		return
 	if _estado != "corriendo":
 		return
 	if _pausa > 0.0:
@@ -397,6 +570,7 @@ func _process(delta: float) -> void:
 	minuto += delta * JA.MINUTOS_POR_SEGUNDO
 	if not _descanso_hecho and minuto > 45.0:
 		minuto = 45.0
+	_actualizar_espera()
 	_cambios_automaticos()
 	while not eventos.is_empty() and eventos[0].min <= minuto:
 		var ev: Dictionary = eventos.pop_front()
@@ -452,10 +626,63 @@ func _al_terminar_jugada(r: Dictionary) -> void:
 		goles_tuyos += 1
 		jugadas.append({"goleador": r.goleador, "asistente": r.asistente})
 	_contar("%d'  %s" % [int(minuto), r.texto], DORADO if r.gol else Estilo.AZUL)
+	if r.gol:
+		_festejar(r)
+		return
 	_cancha.esperar()
 	_estado = "corriendo"
 	_pausa = 0.5
 	_actualizar()
+
+
+# ================================================================ GOL
+## Festejo: "¡GOL!" con papelitos sobre la cancha quieta (los jugadores
+## festejando) y un botón con una cámara: si lo tocas ves la repetición;
+## si no, el partido sigue solo en FESTEJO_SEGUNDOS.
+
+const FestejoGol = preload("res://scripts/festejo_gol.gd")
+const FESTEJO_SEGUNDOS := 3.5
+var _capa_gol: Control
+var _festejo_t := 0.0
+
+
+func _festejar(r: Dictionary) -> void:
+	_estado = "festejo"
+	_cancha.festejar()
+	_capa_gol = FestejoGol.new()
+	_capa_gol.goleador = _nombre_de(str(r.get("goleador", "")))
+	_capa_gol.colores = _colores_tuyo
+	add_child(_capa_gol)
+	_capa_gol.repeticion.connect(_ver_repeticion)
+	_festejo_t = FESTEJO_SEGUNDOS
+	_actualizar()
+
+
+func _ver_repeticion() -> void:
+	_festejo_t = INF
+	if not _cancha.repeticion_terminada.is_connected(_fin_festejo):
+		_cancha.repeticion_terminada.connect(_fin_festejo, CONNECT_ONE_SHOT)
+	_cancha.repetir()
+
+
+## Termina el festejo (o la repetición) y el reloj sigue.
+func _fin_festejo() -> void:
+	if is_instance_valid(_capa_gol):
+		_capa_gol.queue_free()
+	_capa_gol = null
+	if _estado != "festejo":
+		return
+	_cancha.esperar()
+	_estado = "corriendo"
+	_pausa = 0.5
+	_actualizar()
+
+
+func _nombre_de(id: String) -> String:
+	for e in _en_cancha:
+		if str(e.j.id) == id:
+			return str(e.j.nombre)
+	return ""
 
 
 ## Lo que falta del partido se simula: cada ocasión que queda es gol con la
@@ -465,6 +692,8 @@ func _simular_resto() -> void:
 		terminado.emit({})
 		return
 	_cerrar_pausa()
+	if is_instance_valid(_capa_gol):
+		_capa_gol.queue_free()
 	# Los cambios que hace solo el cuerpo técnico (si no hiciste ninguno).
 	if not _cambios_manuales and not _auto_hecho:
 		_cambios_automaticos(true)
@@ -862,7 +1091,7 @@ func equipo_final() -> Dictionary:
 # ---------------------------------------------------------------- PAUSA
 
 func _pausar() -> void:
-	if _estado in ["final", "descanso", "pausa"]:
+	if _estado in ["final", "descanso", "pausa", "festejo"]:
 		return
 	_estado_antes = _estado
 	_estado = "pausa"
@@ -887,13 +1116,14 @@ func _cerrar_pausa() -> void:
 		_capa_pausa.queue_free()
 	_capa_pausa = null
 	_elegido = -1
+	_ficha_elegida = {}
 
 
 ## Panel de cambios: tu 11 a la izquierda y el banco a la derecha. Toca al
 ## que sale y después al que entra.
 func _abrir_cambios() -> void:
 	_cerrar_pausa()
-	var c := Estilo.capa(self, 0.82)
+	var c := Estilo.capa(self, 0.92)
 	_capa_pausa = c[0]
 	_llenar_cambios(c[1])
 
@@ -909,87 +1139,145 @@ func _rehacer_cambios() -> void:
 
 func _llenar_cambios(centro: Control) -> void:
 	var caja := VBoxContainer.new()
-	caja.add_theme_constant_override("separation", 12)
-	caja.custom_minimum_size = Vector2(minf(1180.0, get_viewport_rect().size.x - 40.0), 0)
+	caja.add_theme_constant_override("separation", 10)
+	var pantalla := get_viewport_rect().size
+	caja.custom_minimum_size = Vector2(minf(1240.0, pantalla.x - 30.0), 0)
 	centro.add_child(caja)
-	# Arriba: marcador, minuto, cambios que quedan y el botón para seguir.
+	# Arriba: título, minuto, marcador, cambios que quedan y el botón para seguir.
 	var arriba := HBoxContainer.new()
 	arriba.add_theme_constant_override("separation", 14)
 	caja.add_child(arriba)
-	arriba.add_child(Estilo.marca(DORADO, 40))
-	var titulo := Estilo.texto("PAUSA" if _estado == "pausa" else "CAMBIOS", 30, Color.WHITE, true)
+	arriba.add_child(Estilo.marca(DORADO, 36))
+	var titulo := Estilo.texto("CAMBIOS", 28, Color.WHITE, true)
 	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	arriba.add_child(titulo)
-	arriba.add_child(Estilo.chip(_reloj.text, Estilo.VERDE, 20, true))
-	var marcador := Estilo.texto(texto_marcador(), 22, Estilo.TEXTO_CLARO, true)
+	arriba.add_child(Estilo.chip(_reloj.text, Estilo.VERDE, 18, true))
+	var marcador := Estilo.texto(texto_marcador(), 20, Estilo.TEXTO_CLARO, true)
 	marcador.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	marcador.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	marcador.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	arriba.add_child(marcador)
 	var quedan := TT.CAMBIOS_MAXIMOS - _cambios_hechos
-	arriba.add_child(Estilo.chip("Cambios %d/%d" % [_cambios_hechos, TT.CAMBIOS_MAXIMOS],
-		Estilo.MORADO if quedan > 0 else Estilo.ROJO, 18, true))
+	arriba.add_child(Estilo.chip("Quedan %d cambios" % quedan if quedan != 1 else "Queda 1 cambio",
+		Estilo.MORADO if quedan > 0 else Estilo.ROJO, 17, true))
 	var seguir := Button.new()
-	seguir.text = "Seguir el partido" if _estado == "pausa" else "Listo"
+	seguir.text = "Seguir el partido"
 	seguir.theme_type_variation = &"BotonPrincipal"
-	seguir.custom_minimum_size = Vector2(250, 64)
-	seguir.add_theme_font_size_override("font_size", 24)
+	seguir.custom_minimum_size = Vector2(230, 58)
+	seguir.add_theme_font_size_override("font_size", 22)
 	seguir.pressed.connect(_seguir)
 	arriba.add_child(seguir)
-	var ayuda := "Toca al jugador que sale y después al que entra."
+	var ayuda := "Arrastra un suplente sobre el que sale (o toca a los dos)."
 	if quedan <= 0:
 		ayuda = "Ya hiciste los %d cambios." % TT.CAMBIOS_MAXIMOS
-	elif _elegido >= 0:
-		ayuda = "Sale %s: ahora toca al suplente que entra." % _apellido(_en_cancha[_elegido].j)
+	elif not _ficha_elegida.is_empty():
+		ayuda = "Elegiste a %s: ahora toca al otro." % _apellido(_ficha_elegida.j)
 	if not _cambios_manuales and not _auto_hecho and quedan > 0:
 		ayuda += " Si no haces cambios, el cuerpo técnico los hace cerca del 65'."
-	var l := Estilo.texto(ayuda, 19, DORADO if _elegido >= 0 else Estilo.TEXTO_CLARO)
+	var l := Estilo.texto(ayuda, 17, DORADO if not _ficha_elegida.is_empty() else Estilo.TEXTO_CLARO)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	caja.add_child(l)
 	var dos := HBoxContainer.new()
-	dos.add_theme_constant_override("separation", 14)
+	dos.add_theme_constant_override("separation", 18)
 	caja.add_child(dos)
-	# En la cancha
-	var t := Estilo.tarjeta(dos, "EN LA CANCHA", Callable(), false, Estilo.VERDE, 16)
-	t[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lista: VBoxContainer = t[1]
-	lista.add_theme_constant_override("separation", 3)
+	# Izquierda: tu 11 en la cancha, cada uno en su lugar de la formación.
+	var alto := clampf(pantalla.y - 175.0, 380.0, 640.0)
+	var cancha := Cancha.new()
+	cancha.custom_minimum_size = Vector2(alto * 0.95, alto)
+	dos.add_child(cancha)
+	var lugares: Array = Juego.tacticas.formacion(datos.equipo_tuyo.plan.formacion).lugares
 	for i in _en_cancha.size():
 		var e: Dictionary = _en_cancha[i]
-		var indice := i
-		var al_tocar := Callable()
-		if quedan > 0:
-			al_tocar = func():
-				_elegido = -1 if _elegido == indice else indice
-				_rehacer_cambios()
-		lista.add_child(_fila_jugador(e.j, e.rol, _energia_en(e, minuto), i, i == _elegido, al_tocar))
-	# Banco
-	t = Estilo.tarjeta(dos, "SUPLENTES", Callable(), false, Estilo.AZUL, 16)
+		var lugar: Array = _lugar_de(lugares, str(e.rol), i)
+		var d := {"tipo": "lugar", "i": i, "id": str(e.j.id), "j": e.j, "rol": e.rol, "pen": e.pen,
+			"energia": _energia_en(e, minuto), "lesion": 0}
+		d["elegida"] = _es_ficha_elegida(d)
+		var f := Ficha.new()
+		f.configurar(d, self)
+		cancha.add_child(f)
+		cancha.posiciones.append([lugar[1], lugar[2]])
+	cancha._ubicar.call_deferred()
+	# Derecha: el banco, de a 3 por fila (los lesionados, apagados).
+	var t := Estilo.tarjeta(dos, "SUPLENTES", Callable(), false, Estilo.AZUL, 16)
 	t[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lista = t[1]
-	lista.add_theme_constant_override("separation", 3)
+	t[0].size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var grilla := GridContainer.new()
+	grilla.columns = 4
+	grilla.add_theme_constant_override("h_separation", 10)
+	grilla.add_theme_constant_override("v_separation", 10)
+	t[1].add_child(grilla)
 	var banco := _banco()
-	var n := 0
 	for j in banco:
-		var al_tocar := Callable()
-		var lesionado: bool = Juego.tacticas.lesionado(j)
-		if _elegido >= 0 and quedan > 0 and not lesionado:
-			al_tocar = func():
-				var i := _elegido
-				_elegido = -1
-				_cambiar(i, j)
-				_actualizar()
-				_rehacer_cambios()
-		lista.add_child(_fila_jugador(j, "", Juego.tacticas.energia(j), n, false, al_tocar, lesionado))
-		n += 1
+		var lesion: int = maxi(1, Juego.tacticas.lesion(j)) if Juego.tacticas.lesionado(j) else 0
+		var d := {"tipo": "banco", "i": -1, "id": str(j.id), "j": j, "rol": Juego.tacticas.puesto_de(j), "pen": 0.0,
+			"energia": Juego.tacticas.energia(j), "lesion": lesion}
+		d["elegida"] = _es_ficha_elegida(d)
+		var f := Ficha.new()
+		f.configurar(d, self)
+		f.custom_minimum_size = Vector2(140, 92)
+		if lesion > 0:
+			f.modulate = Color(1, 1, 1, 0.45)
+		grilla.add_child(f)
 	if banco.is_empty():
-		lista.add_child(Estilo.texto("No quedan suplentes.", 18, Estilo.TEXTO_CLARO))
+		t[1].add_child(Estilo.texto("No quedan suplentes.", 18, Estilo.TEXTO_CLARO))
 	# Los que ya salieron (no pueden volver a entrar).
 	if not _salieron.is_empty():
 		var salidos := " · ".join(_salieron.map(func(e): return "%s %d'" % [_apellido(e.j), int(e.salio)]))
-		var ls := Estilo.texto("Salieron: " + salidos, 17, Estilo.GRIS)
+		var ls := Estilo.texto("Salieron: " + salidos, 15, Estilo.GRIS)
 		ls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caja.add_child(ls)
+		t[1].add_child(ls)
+
+
+const Ficha = preload("res://scripts/ficha_tactica.gd")
+const Cancha = preload("res://scripts/cancha_tactica.gd")
+## La ficha tocada primero en la pantalla de cambios (toca otra para cambiar).
+var _ficha_elegida: Dictionary = {}
+
+
+func _es_ficha_elegida(d: Dictionary) -> bool:
+	return not _ficha_elegida.is_empty() and _ficha_elegida.tipo == d.tipo and str(_ficha_elegida.id) == str(d.id)
+
+
+func _lugar_de(lugares: Array, rol: String, i: int) -> Array:
+	if i < lugares.size() and lugares[i][0] == rol:
+		return lugares[i]
+	for lg in lugares:
+		if lg[0] == rol:
+			return lg
+	return ["MC", 0.5, 0.5]
+
+
+## Soltaste una ficha arrastrada sobre otra (lo llama scripts/ficha_tactica.gd).
+## Suplente sobre titular (o al revés) = cambio.
+func soltar(origen: Dictionary, destino: Dictionary) -> void:
+	_ficha_elegida = {}
+	var sale := -1
+	var entra := ""
+	if origen.tipo == "banco" and destino.tipo == "lugar":
+		sale = int(destino.i)
+		entra = str(origen.id)
+	elif origen.tipo == "lugar" and destino.tipo == "banco":
+		sale = int(origen.i)
+		entra = str(destino.id)
+	if sale >= 0 and TT.CAMBIOS_MAXIMOS - _cambios_hechos > 0:
+		for j in _banco():
+			if str(j.id) == entra and not Juego.tacticas.lesionado(j):
+				_cambiar(sale, j)
+				_actualizar()
+				break
+	_rehacer_cambios()
+
+
+## Toque en una ficha: la elige; tocar después una del otro lado hace el cambio.
+func tocar(d: Dictionary) -> void:
+	if _ficha_elegida.is_empty() or _es_ficha_elegida(d):
+		_ficha_elegida = {} if _es_ficha_elegida(d) else d
+		_rehacer_cambios()
+	elif _ficha_elegida.tipo == d.tipo:
+		_ficha_elegida = d
+		_rehacer_cambios()
+	else:
+		soltar(_ficha_elegida, d)
 
 
 ## Fila de un jugador: número, puesto, nombre, media y energía.
