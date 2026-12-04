@@ -206,15 +206,8 @@ func _entradas(padre: VBoxContainer) -> void:
 		b.custom_minimum_size = Vector2(0, 54)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.add_theme_font_size_override("font_size", 21)
-		var color: Color = COLOR_PRECIO[p]
 		var elegido: bool = p == e.precio
-		for estado in ["normal", "hover", "pressed", "focus"]:
-			var caja := Estilo.caja(color if elegido else Color(color, 0.14), 10)
-			caja.set_border_width_all(2)
-			caja.border_color = color
-			b.add_theme_stylebox_override(estado, caja)
-		for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			b.add_theme_color_override(c, Estilo.OSCURO if elegido else color)
+		Estilo.pintar_boton(b, elegido, 21)
 		if not elegido:
 			b.pressed.connect(func():
 				Juego.estadio.cambiar_precio(p)

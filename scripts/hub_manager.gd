@@ -55,11 +55,6 @@ func _ready() -> void:
 		PantallaCarrera.ofertas(self, _volver_al_hub)
 
 
-## Color de cada sección en la barra de abajo.
-const COLOR_SECCION := {"Inicio": Estilo.VERDE, "Plantilla": Estilo.AZUL, "Entrenar": Estilo.NARANJA,
-	"Fichajes": Estilo.DORADO, "Tabla": Estilo.MORADO, "Club": Estilo.ROJO}
-
-
 ## Barras de arriba y abajo con color: arriba más angosta (deja espacio a
 ## las tarjetas) con una línea verde; abajo cada sección es una pastilla de
 ## su color, y la elegida queda rellena.
@@ -76,7 +71,7 @@ func _pintar_barras() -> void:
 	%InfoCarrera.add_theme_font_size_override("font_size", 19)
 	%InfoCarrera.add_theme_color_override("font_color", Estilo.TEXTO_CLARO)
 	%Dinero.add_theme_font_size_override("font_size", 28)
-	Estilo.pintar_boton(%BotonMenu, Estilo.AZUL, false, 20, 12, Vector2(22, 8))
+	Estilo.pintar_boton(%BotonMenu, false, 20, 12, Vector2(22, 8))
 	var abajo := Estilo.caja(Color(0.043, 0.078, 0.133), 0)
 	abajo.content_margin_left = 14
 	abajo.content_margin_right = 14
@@ -87,7 +82,7 @@ func _pintar_barras() -> void:
 	%BotonesNav.get_parent().get_parent().add_theme_stylebox_override("panel", abajo)
 	%BotonesNav.add_theme_constant_override("separation", 10)
 	for boton in %BotonesNav.get_children():
-		Estilo.pintar_boton(boton, COLOR_SECCION.get(String(boton.name), Estilo.AZUL), false, 20, 14, Vector2(6, 9))
+		Estilo.pintar_boton(boton, false, 20, 14, Vector2(6, 9))
 
 
 func _actualizar_datos() -> void:

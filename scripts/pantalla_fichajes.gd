@@ -17,10 +17,6 @@ var filtro_edad := "Todas"
 var orden := "Media"
 var solo_alcance := false
 
-## Color de cada pestaña.
-const COLOR_VISTA := {"Buscar": Estilo.VERDE, "Libres": Estilo.AZUL, "Mi club": Estilo.DORADO,
-	"Ofertas": Estilo.NARANJA, "Noticias": Estilo.MORADO, "Finanzas": Estilo.AMARILLO}
-
 # Diálogo de negociación abierto
 var _dlg_fondo: Control = null
 var _dlg_col: VBoxContainer = null
@@ -61,7 +57,7 @@ func mostrar(lista: VBoxContainer, texto: Label) -> void:
 	var n_ofertas: int = m.ofertas_por_tus_jugadores().size()
 	var vistas := ["Buscar", "Libres", "Mi club", "Ofertas", "Noticias", "Finanzas"]
 	lista.add_child(_botones(vistas, vista, func(v): vista = v,
-		{"Ofertas": "Ofertas (%d)" % n_ofertas if n_ofertas > 0 else "Ofertas"}, COLOR_VISTA))
+		{"Ofertas": "Ofertas (%d)" % n_ofertas if n_ofertas > 0 else "Ofertas"}))
 	match vista:
 		"Buscar":
 			_mostrar_buscar(lista, false)
@@ -82,9 +78,8 @@ func _refrescar() -> void:
 
 
 ## Fila de botones tipo pestaña. Al tocar uno se llama a "al_elegir" y se refresca.
-## Cada pestaña tiene su color: sin elegir va teñida y la elegida, rellena.
-func _botones(opciones: Array, actual: String, al_elegir: Callable, textos: Dictionary = {},
-		colores: Dictionary = {}) -> HBoxContainer:
+## Todas del mismo color; la elegida queda verde.
+func _botones(opciones: Array, actual: String, al_elegir: Callable, textos: Dictionary = {}) -> HBoxContainer:
 	var caja := HBoxContainer.new()
 	caja.add_theme_constant_override("separation", 8)
 	for o in opciones:
@@ -94,7 +89,7 @@ func _botones(opciones: Array, actual: String, al_elegir: Callable, textos: Dict
 		b.button_pressed = o == actual
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 48)
-		Estilo.pintar_boton(b, colores.get(o, Estilo.AZUL), false, 18, 12, Vector2(10, 6))
+		Estilo.pintar_boton(b, false, 18, 12, Vector2(10, 6))
 		b.pressed.connect(func():
 			al_elegir.call(o)
 			_refrescar())
@@ -103,8 +98,7 @@ func _botones(opciones: Array, actual: String, al_elegir: Callable, textos: Dict
 
 
 ## Lista desplegable (para los filtros).
-func _desplegable(opciones: Array, actual: String, al_elegir: Callable, textos: Dictionary = {},
-		color: Color = Estilo.AZUL) -> OptionButton:
+func _desplegable(opciones: Array, actual: String, al_elegir: Callable, textos: Dictionary = {}) -> OptionButton:
 	var o := OptionButton.new()
 	for i in opciones.size():
 		o.add_item(textos.get(opciones[i], opciones[i]))
@@ -112,7 +106,7 @@ func _desplegable(opciones: Array, actual: String, al_elegir: Callable, textos: 
 			o.select(i)
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	o.custom_minimum_size = Vector2(0, 46)
-	Estilo.pintar_boton(o, color, false, 17, 12, Vector2(14, 5))
+	Estilo.pintar_boton(o, false, 17, 12, Vector2(14, 5))
 	o.get_popup().add_theme_font_size_override("font_size", 30)
 	o.item_selected.connect(func(i):
 		al_elegir.call(opciones[i])
@@ -162,13 +156,13 @@ func _mostrar_buscar(lista: VBoxContainer, libres: bool) -> void:
 	filtros.add_theme_constant_override("separation", 8)
 	lista.add_child(filtros)
 	filtros.add_child(_desplegable(["Todos", "POR", "DEF", "MED", "DEL"], filtro_pos, func(v): filtro_pos = v,
-		{"Todos": "Puesto: todos"}, Estilo.AZUL))
+		{"Todos": "Puesto: todos"}))
 	filtros.add_child(_desplegable(["Todas", "Sub-21", "Sub-25", "26-30", "31+"], filtro_edad, func(v): filtro_edad = v,
-		{"Todas": "Edad: todas"}, Estilo.MORADO))
+		{"Todas": "Edad: todas"}))
 	filtros.add_child(_desplegable(["Media", "Potencial", "Barato"], orden, func(v): orden = v,
-		{"Media": "Mejor media", "Potencial": "Más potencial", "Barato": "Más baratos"}, Estilo.NARANJA))
+		{"Media": "Mejor media", "Potencial": "Más potencial", "Barato": "Más baratos"}))
 	if not libres:
-		var alcance := Estilo.boton_casilla("Puedo pagar", Estilo.VERDE, solo_alcance, func(v):
+		var alcance := Estilo.boton_casilla("Puedo pagar", solo_alcance, func(v):
 			solo_alcance = v
 			_refrescar())
 		alcance.custom_minimum_size = Vector2(196, 46)
@@ -256,22 +250,12 @@ func _acciones_mercado(col: VBoxContainer, cerrar: Callable, j: Dictionary) -> v
 			_refrescar())
 
 
-## Botón grande de una acción, con color según lo que hace: verde para
-## avanzar (ofertar, fichar), rojo para lo que pierde algo, azul el resto.
+## Botón grande de una acción.
 func _boton_accion(col: VBoxContainer, texto: String, al_tocar: Callable) -> Button:
 	var b := Button.new()
 	b.text = texto
 	b.custom_minimum_size = Vector2(0, 64)
-	var color := Estilo.AZUL
-	for clave in ["Hacer una oferta", "Negociar", "Enviar", "Ofrecer", "Aceptar", "Renovar"]:
-		if texto.begins_with(clave):
-			color = Estilo.VERDE
-	for clave in ["Rescindir", "Cancelar", "Poner en venta", "Quitar de la venta"]:
-		if texto.begins_with(clave):
-			color = Estilo.ROJO if clave != "Quitar de la venta" else Estilo.NARANJA
-	if texto.begins_with("Pedir cedido") or texto.begins_with("Ceder"):
-		color = Estilo.MORADO
-	Estilo.pintar_boton(b, color, false, 22, 14, Vector2(20, 10))
+	Estilo.pintar_boton(b, false, 22, 14, Vector2(20, 10))
 	b.pressed.connect(al_tocar)
 	col.add_child(b)
 	return b
@@ -372,8 +356,7 @@ func _mostrar_ofertas(lista: VBoxContainer) -> void:
 			b.text = accion[0]
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.custom_minimum_size = Vector2(0, 58)
-			Estilo.pintar_boton(b, {"aceptar": Estilo.VERDE, "pedir_mas": Estilo.DORADO, "rechazar": Estilo.ROJO}[accion[1]],
-				false, 20, 12, Vector2(10, 6))
+			Estilo.pintar_boton(b, false, 20, 12, Vector2(10, 6))
 			b.disabled = accion[1] == "pedir_mas" and o.get("contraofertada", false)
 			b.pressed.connect(func():
 				var texto: String = m.responder_oferta(o, accion[1])
@@ -578,7 +561,7 @@ func _dibujar() -> void:
 	var menos := Button.new()
 	menos.text = "  −  "
 	menos.custom_minimum_size = Vector2(90, 70)
-	Estilo.pintar_boton(menos, Estilo.ROJO, false, 34)
+	Estilo.pintar_boton(menos, false, 34)
 	menos.pressed.connect(func():
 		_dlg_monto = maxi(0, _dlg_monto - paso)
 		_dibujar())
@@ -593,7 +576,7 @@ func _dibujar() -> void:
 	var mas := Button.new()
 	mas.text = "  +  "
 	mas.custom_minimum_size = Vector2(90, 70)
-	Estilo.pintar_boton(mas, Estilo.VERDE, false, 34)
+	Estilo.pintar_boton(mas, false, 34)
 	mas.pressed.connect(func():
 		_dlg_monto += paso
 		_dibujar())
@@ -610,7 +593,7 @@ func _dibujar() -> void:
 			b.button_pressed = a == _dlg_anios
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.custom_minimum_size = Vector2(0, 54)
-			Estilo.pintar_boton(b, Estilo.DORADO, false, 22)
+			Estilo.pintar_boton(b, false, 22)
 			b.pressed.connect(func():
 				_dlg_anios = a
 				_dibujar())

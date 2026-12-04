@@ -99,7 +99,7 @@ func mostrar(pagina: Control) -> void:
 		elegida = {}
 		tt.cambiar_formacion(str(lista_f[(k + paso + lista_f.size()) % lista_f.size()].id))
 		_refrescar()
-	fila.add_child(Estilo.boton_flecha(-1, Estilo.AZUL, cambiar.bind(-1)))
+	fila.add_child(Estilo.boton_flecha(-1, cambiar.bind(-1)))
 	var caja_f := PanelContainer.new()
 	var ef := Estilo.caja(Color(Estilo.AZUL, 0.16), 12)
 	ef.set_border_width_all(2)
@@ -118,8 +118,8 @@ func mostrar(pagina: Control) -> void:
 	nombre_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v_f.add_child(nombre_f)
 	fila.add_child(caja_f)
-	fila.add_child(Estilo.boton_flecha(1, Estilo.AZUL, cambiar.bind(1)))
-	var auto := Estilo.boton_casilla("Auto", Estilo.VERDE, bool(tt.tactica.auto), func(si):
+	fila.add_child(Estilo.boton_flecha(1, cambiar.bind(1)))
+	var auto := Estilo.boton_casilla("Auto", bool(tt.tactica.auto), func(si):
 		elegida = {}
 		if si:
 			tt.once_automatico()
@@ -185,19 +185,6 @@ func _es_elegida(d: Dictionary) -> bool:
 	return elegida.tipo == d.tipo and elegida.get("i", -1) == d.get("i", -1) and elegida.get("id", "") == d.get("id", "")
 
 
-## Botón elegido: fondo verde y letras doradas.
-func _marcar(b: Button) -> void:
-	var e := StyleBoxFlat.new()
-	e.bg_color = Color(0.1, 0.36, 0.22)
-	e.border_color = Color(0.18, 0.8, 0.44)
-	e.set_border_width_all(3)
-	e.set_corner_radius_all(16)
-	for estado in ["normal", "pressed", "hover", "hover_pressed", "focus"]:
-		b.add_theme_stylebox_override(estado, e)
-	for c in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]:
-		b.add_theme_color_override(c, DORADO)
-
-
 func _titulo(texto: String) -> Label:
 	var l := _texto(texto, 22, DORADO)
 	l.theme_type_variation = &"TextoEtiqueta"
@@ -222,7 +209,7 @@ func _boton_ciclico(nombre: String, valor: String, ayuda: String, color: Color, 
 	b.tooltip_text = ayuda
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.custom_minimum_size = Vector2(0, 62)
-	Estilo.pintar_boton(b, color, false, 0, 12, Vector2(10, 4))
+	Estilo.pintar_boton(b, false, 0, 12, Vector2(10, 4))
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.offset_bottom = -3

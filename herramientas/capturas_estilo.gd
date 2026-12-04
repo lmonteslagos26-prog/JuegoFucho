@@ -30,7 +30,7 @@ func _correr() -> void:
 	var hub = load("res://escenas/hub_manager.tscn").instantiate()
 	root.add_child(hub)
 	await _foto("inicio")
-	for s in ["Plantilla", "Fichajes"]:
+	for s in ["Plantilla", "Tabla", "Club", "Fichajes"]:
 		hub.get_node("%BotonesNav/" + s).button_pressed = true
 		hub._al_elegir_seccion(s)
 		await _foto(s.to_lower())
