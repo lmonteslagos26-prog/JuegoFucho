@@ -270,7 +270,8 @@ func _gui_input(event: InputEvent) -> void:
 			_toque_ahora = event.position
 			_toque_tiempo = Time.get_ticks_msec() / 1000.0
 			var dueno: Vector2 = _a_pantalla(tuyos[con_pelota].pos)
-			_arrastrando = estado == "listo" and event.position.distance_to(dueno) < maxf(70.0, _escala() * 4.0)
+			# El regate solo se agarra desde la ficha del que lleva la pelota.
+			_arrastrando = estado == "listo" and event.position.distance_to(dueno) <= _radio_agarre()
 		elif _tocando:
 			_tocando = false
 			_soltar(event.position)
@@ -281,8 +282,23 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+## Radio (en pantalla) donde un toque agarra al jugador para el regate:
+## la ficha y un poquito más, para el dedo.
+func _radio_agarre() -> float:
+	return maxf(15.0, RADIO_JUGADOR * 1.15 * _escala()) + JA.REGATE_MARGEN_DEDO
+
+
+## Un deslizamiento hacia arriba (hacia el arco) es tiro aunque empiece en
+## la ficha: la honda del regate se tira hacia atrás o de costado.
+func _es_tiro(mov: Vector2) -> bool:
+	return mov.y < -JA.TIRO_MINIMO_PX and -mov.y > absf(mov.x) * 0.6
+
+
 func _soltar(fin: Vector2) -> void:
 	var mov := fin - _toque_inicio
+	if _arrastrando and _es_tiro(mov):
+		# Desde la ficha pero hacia el arco: es un tiro, no un regate.
+		_arrastrando = false
 	if _arrastrando:
 		_arrastrando = false
 		var tiron := (_a_pantalla(tuyos[con_pelota].pos) - fin) / _escala()
@@ -305,7 +321,7 @@ func _soltar(fin: Vector2) -> void:
 		if mejor >= 0:
 			_pasar(mejor)
 		return
-	if mov.y < -15.0:
+	if mov.y < -JA.TIRO_MINIMO_PX:
 		var dur := maxf(0.05, Time.get_ticks_msec() / 1000.0 - _toque_tiempo)
 		var potencia := clampf(mov.length() / dur / 2600.0, 0.25, 1.0)
 		_tirar(mov.normalized(), potencia)
@@ -844,8 +860,8 @@ func _dibujar_cancha() -> bool:
 
 
 func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
-	# Honda del regate
-	if _arrastrando and _tocando and con_pelota >= 0:
+	# Honda del regate (si el dedo va hacia el arco, se ve como tiro)
+	if _arrastrando and _tocando and con_pelota >= 0 and not _es_tiro(_toque_ahora - _toque_inicio):
 		var c := _a_pantalla(tuyos[con_pelota].pos)
 		draw_line(c, _toque_ahora, Color(1, 1, 1, 0.5), 3.0)
 		var tiron := (c - _toque_ahora) / s
@@ -853,8 +869,12 @@ func _dibujar_jugada(s: float, fuente: Font, r: float) -> void:
 			var largo := clampf(tiron.length() * JA.REGATE_POR_ARRASTRE, 2.0, JA.REGATE_MAXIMO)
 			var fin := _a_pantalla(tuyos[con_pelota].pos + tiron.normalized() * largo)
 			_flecha(c, fin, DORADO, 6.0)
-	elif _tocando and not _arrastrando and _toque_ahora.distance_to(_toque_inicio) > 25.0:
-		draw_line(_toque_inicio, _toque_ahora, Color(1, 1, 1, 0.6), 5.0)
+	elif _tocando and _toque_ahora.distance_to(_toque_inicio) > 25.0:
+		# Tiro: flecha blanca si va hacia el arco; si no, la línea se ve tenue.
+		if _es_tiro(_toque_ahora - _toque_inicio):
+			_flecha(_toque_inicio, _toque_ahora, Color(1, 1, 1, 0.85), 6.0)
+		else:
+			draw_line(_toque_inicio, _toque_ahora, Color(1, 1, 1, 0.35), 4.0)
 	# Rivales
 	for k in rivales.size():
 		var rv: Dictionary = rivales[k]

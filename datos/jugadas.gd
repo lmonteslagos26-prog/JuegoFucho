@@ -27,6 +27,10 @@ const VELOCIDAD_REGATE := 4.0
 const REGATE_POR_RITMO := 0.04
 ## Cuánto avanza el regate por cada metro que arrastras (y el máximo).
 const REGATE_POR_ARRASTRE := 1.6
+## Píxeles de más alrededor de la ficha que aún agarran al jugador para el regate.
+const REGATE_MARGEN_DEDO := 14.0
+## Lo mínimo que hay que deslizar hacia arriba para que cuente como tiro.
+const TIRO_MINIMO_PX := 15.0
 const REGATE_MAXIMO := 12.0
 ## Duelo con un defensor: a esta distancia intenta quitarte la pelota.
 ## Probabilidad de robo = base + (DEF rival − tu regate) × factor.
